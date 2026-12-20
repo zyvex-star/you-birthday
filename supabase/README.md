@@ -1,0 +1,57 @@
+# Supabase setup
+
+1. Buat project Supabase.
+2. Buka SQL Editor lalu jalankan `schema.sql`. Gunakan project baru; tabel yang sudah ada tidak ikut diubah (`create table if not exists`). Untuk project lama, tambahkan constraint dan kolom secara manual, atau backup lalu buat ulang tabelnya.
+3. Jalankan `002_announcements_promos.sql` (pengumuman, promo publik, announcement otomatis saat kode promo dibuat, dan Realtime).
+4. URL dan publishable key project ini sudah terpasang di `assets/js/supabase.js`. Key ini memang boleh publik; yang tidak boleh publik hanya `service_role`.
+5. Jangan pernah menaruh `service_role` key di kode frontend, GitHub, atau GitHub Pages.
+6. Buat akun admin pertama, lalu beri `app_metadata.role = "admin"` lewat proses server (SQL Editor atau Admin API), bukan dari form di browser.
+7. Login di `/admin/`. Saat pertama kali, panel menampilkan QR untuk mengaktifkan MFA (TOTP); setelah itu setiap login meminta kode 6 digit. Policy admin mensyaratkan sesi `aal2` untuk akun admin. jadi admin tanpa MFA tidak bisa membaca atau mengubah data.
+8. Buat pemesanan, validasi promo, dan pencarian pesanan lewat Supabase Edge Functions (lihat di bawah), lengkap dengan rate limit dan validasi input.
+
+## Yang diperketat di `schema.sql`
+
+| Area | Perlindungan |
+| --- | --- |
+| Akses anonim | Tidak ada. Semua hak `anon` dan `authenticated` dicabut lalu diberikan ulang seminimal mungkin; objek baru juga tidak otomatis terbuka. |
+| RLS | Aktif dan dipaksa (`force row level security`) di semua tabel. |
+| Admin | Dicek lewat `public.is_admin()`: `app_metadata.role = 'admin'` (tidak bisa diedit user) dan sesi MFA `aal2`. |
+| Nomor pesanan | Acak 12 karakter (`ZVX-XXXXXXXXXXXX`), bukan urutan, sehingga tidak bisa ditebak atau dienumerasi. |
+| Validasi data | Panjang teks, format kode, rentang harga, persen maksimal 100, jendela tanggal promo, dan kuota promo dicek di database. |
+| Identitas pesanan | `id`, `order_code`, `created_at` tidak bisa diubah setelah dibuat. |
+| Riwayat status | Dicatat otomatis oleh trigger dan bersifat append-only (tidak bisa diubah atau dihapus langsung). |
+| Pemakaian promo | `redeem_promo()` atomik, sehingga dua permintaan bersamaan tidak bisa melewati kuota. |
+| Pencarian pelanggan | `lookup_order_public()` wajib kode pesanan dan kontak yang cocok, hanya mengembalikan kolom minimum. |
+| Fungsi | Semua memakai `search_path = ''`. Fungsi yang menyentuh data pelanggan hanya bisa dipanggil `service_role`. |
+
+## Edge Function yang masih perlu kamu buat
+
+`redeem_promo` dan `lookup_order_public` sengaja tidak bisa dipanggil dari browser. Panggil dari Edge Function memakai `service_role` (disimpan sebagai secret Supabase, bukan di repo), dan tambahkan:
+
+- rate limit per IP (misalnya 10 permintaan per menit untuk pencarian pesanan),
+- validasi input dan batas ukuran body,
+- respons yang sama untuk "pesanan tidak ada" dan "kontak tidak cocok",
+- CORS yang hanya mengizinkan domain situsmu.
+
+## Catatan
+
+- Header seperti `X-Frame-Options` / `frame-ancestors` tidak bisa diset lewat `<meta>` di GitHub Pages. Jika memakai Cloudflare, tambahkan lewat Transform Rules.
+- Jika admin terkunci setelah schema ini dijalankan, penyebab paling umum adalah akunnya belum mengaktifkan MFA.
+
+## Perintah SQL untuk menjadikan akun sebagai admin
+
+Buat user dulu di Authentication → Users (centang Auto Confirm), lalu jalankan di SQL Editor:
+
+```sql
+update auth.users
+   set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'
+ where email = 'emailkamu@contoh.com';
+```
+
+Setelah itu logout dan login lagi supaya token memuat peran admin.
+
+## Pengumuman dan notifikasi
+
+- Admin menerbitkan pengumuman di tab **Pengumuman**; pengunjung yang sedang membuka situs langsung melihat notifikasi gaya iOS (Realtime), dan isinya masuk ke lonceng.
+- Saat admin membuat kode promo publik, trigger `promo_codes_announce` otomatis membuat pengumuman sistem. Promo privat (kotak "Umumkan ke publik" tidak dicentang) tidak diumumkan.
+- Jika notifikasi tidak muncul real-time, pastikan `002_announcements_promos.sql` sudah dijalankan penuh (bagian Realtime di akhir file); situs tetap memeriksa pengumuman baru tiap 60 detik sebagai cadangan.

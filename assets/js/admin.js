@@ -1,0 +1,299 @@
+import { supabase } from "./supabase.js";
+
+const app = document.querySelector("#admin-app");
+const logoutBtn = document.querySelector("#logout");
+
+/* ---------- Helper DOM (semua teks lewat textContent, tidak ada innerHTML) ---------- */
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === false || v == null) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v === true) n.setAttribute(k, "");
+    else n.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) { if (c === null || c === undefined || c === false) continue; n.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return n;
+}
+const rupiah = n => "Rp" + Number(n || 0).toLocaleString("id-ID");
+const when = iso => new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+const STATUS = { pending: "Menunggu", confirmed: "Dikonfirmasi", in_progress: "Dikerjakan", completed: "Selesai", cancelled: "Dibatalkan" };
+const SERVICE = { "birthday-website": "Birthday Website", "friendship-website": "Friendship Website", "digital-gift": "Digital Gift", other: "Lainnya" };
+
+function notice(host, text, kind = "ok") {
+  host.replaceChildren(el("p", { class: `notice ${kind}`, role: kind === "err" ? "alert" : "status" }, text));
+}
+const fail = (host, e) => notice(host, e?.message || "Terjadi kesalahan. Coba lagi.", "err");
+
+function field(label, input, hint) {
+  return el("label", { class: "field" }, el("span", { class: "field-label" }, label), input, hint ? el("small", {}, hint) : null);
+}
+const input = (o = {}) => el("input", { class: "field-input", ...o });
+const select = (opts, o = {}) => el("select", { class: "field-input", ...o }, Object.entries(opts).map(([v, t]) => el("option", { value: v }, t)));
+
+/* ---------- Auth ---------- */
+logoutBtn.addEventListener("click", async () => { await supabase.auth.signOut(); logoutBtn.hidden = true; route(); });
+
+async function route() {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return showLogin();
+  logoutBtn.hidden = false;
+  if (session.user.app_metadata?.role !== "admin") {
+    await supabase.auth.signOut(); logoutBtn.hidden = true;
+    return showLogin("Akun ini bukan admin.");
+  }
+  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal?.currentLevel !== "aal2") {
+    const { data: f } = await supabase.auth.mfa.listFactors();
+    const totp = f?.totp?.[0];
+    return totp ? showMfaChallenge(totp.id) : showMfaEnroll(f);
+  }
+  showDashboard(session.user);
+}
+
+function authCard(title, lead, ...children) {
+  app.replaceChildren(el("section", { class: "auth-card" }, el("div", { class: "section-kicker" }, "Private area"), el("h1", { class: "page-title" }, title), el("p", { class: "page-lead" }, lead), ...children));
+}
+
+function showLogin(msg) {
+  const out = el("div", { "aria-live": "polite" });
+  if (msg) notice(out, msg, "err");
+  const email = input({ type: "email", required: true, autocomplete: "username", maxlength: "120" });
+  const pass = input({ type: "password", required: true, autocomplete: "current-password", maxlength: "200" });
+  const btn = el("button", { class: "button button-primary", type: "submit" }, "Masuk");
+  const form = el("form", { class: "panel", onsubmit: async e => {
+    e.preventDefault(); btn.disabled = true;
+    const { error } = await supabase.auth.signInWithPassword({ email: email.value.trim(), password: pass.value });
+    btn.disabled = false;
+    if (error) return notice(out, "Email atau kata sandi salah.", "err");   // pesan sama untuk semua kegagalan
+    route();
+  } }, field("Email", email), field("Kata sandi", pass), btn, out);
+  authCard(["Admin", el("br"), el("em", {}, "workspace")], "Masuk dengan akun admin. Akun wajib memakai verifikasi dua langkah (MFA).", form);
+}
+
+function codeForm(label, onSubmit, out) {
+  const code = input({ inputmode: "numeric", pattern: "[0-9]{6}", maxlength: "6", autocomplete: "one-time-code", required: true, placeholder: "6 digit" });
+  const btn = el("button", { class: "button button-primary", type: "submit" }, label);
+  return [el("form", { onsubmit: async e => { e.preventDefault(); btn.disabled = true; await onSubmit(code.value.trim()); btn.disabled = false; } }, field("Kode dari aplikasi autentikator", code), btn), out];
+}
+
+function showMfaChallenge(factorId) {
+  const out = el("div", { "aria-live": "polite" });
+  const [form] = codeForm("Verifikasi", async code => {
+    const { data: ch, error: e1 } = await supabase.auth.mfa.challenge({ factorId });
+    if (e1) return fail(out, e1);
+    const { error: e2 } = await supabase.auth.mfa.verify({ factorId, challengeId: ch.id, code });
+    if (e2) return notice(out, "Kode salah atau sudah kedaluwarsa.", "err");
+    route();
+  }, out);
+  authCard(["Verifikasi", el("br"), el("em", {}, "dua langkah")], "Buka aplikasi autentikator lalu masukkan kode 6 digit.", el("div", { class: "panel" }, form, out));
+}
+
+async function showMfaEnroll(factors) {
+  const out = el("div", { "aria-live": "polite" });
+  for (const f of factors?.all || []) if (f.status === "unverified") await supabase.auth.mfa.unenroll({ factorId: f.id });
+  const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: "ZVX Admin" });
+  if (error) return authCard("Tidak bisa menyiapkan MFA", error.message);
+  const [form] = codeForm("Aktifkan MFA", async code => {
+    const { data: ch, error: e1 } = await supabase.auth.mfa.challenge({ factorId: data.id });
+    if (e1) return fail(out, e1);
+    const { error: e2 } = await supabase.auth.mfa.verify({ factorId: data.id, challengeId: ch.id, code });
+    if (e2) return notice(out, "Kode salah. Pastikan jam perangkatmu akurat.", "err");
+    route();
+  }, out);
+  authCard(["Aktifkan", el("br"), el("em", {}, "verifikasi dua langkah")], "Pindai QR dengan aplikasi autentikator (Google Authenticator, Authy, 1Password), lalu masukkan kode 6 digit. Langkah ini hanya sekali.",
+    el("div", { class: "panel mfa-panel" }, el("img", { class: "qr", src: data.totp.qr_code, alt: "Kode QR untuk aplikasi autentikator", width: "180", height: "180" }), el("p", { class: "page-note" }, "Tidak bisa memindai? Masukkan kunci ini manual:"), el("code", { class: "secret" }, data.totp.secret), form, out));
+}
+
+/* ---------- Dashboard ---------- */
+const TABS = [["ringkasan", "Ringkasan"], ["pesanan", "Pesanan"], ["promo", "Promo"], ["pengumuman", "Pengumuman"]];
+let current = "ringkasan";
+
+function showDashboard(user) {
+  const body = el("div", { class: "tab-body" });
+  const tabs = el("div", { class: "tabs", role: "tablist" }, TABS.map(([id, label]) =>
+    el("button", { type: "button", role: "tab", class: "tab" + (id === current ? " active" : ""), "aria-selected": String(id === current), onclick: () => { current = id; showDashboard(user); } }, label)));
+  app.replaceChildren(el("div", { class: "admin-top" }, el("div", {}, el("div", { class: "section-kicker" }, "Admin"), el("h1", { class: "admin-title" }, "Panel pengelolaan")), el("span", { class: "chip" }, user.email)), tabs, body);
+  ({ ringkasan: viewSummary, pesanan: viewOrders, promo: viewPromos, pengumuman: viewAnnouncements })[current](body);
+}
+
+async function viewSummary(host) {
+  host.append(el("p", { class: "page-note" }, "Memuat…"));
+  const [o, p, a] = await Promise.all([
+    supabase.from("orders").select("status,total_amount").limit(5000),
+    supabase.from("promo_codes").select("active").limit(500),
+    supabase.from("announcements").select("id", { count: "exact", head: true })
+  ]);
+  if (o.error) return host.replaceChildren(el("div", { "aria-live": "polite" }, ...[0].map(() => { const d = el("div"); fail(d, o.error); return d; })));
+  const orders = o.data, by = s => orders.filter(x => x.status === s).length;
+  const revenue = orders.filter(x => x.status === "completed").reduce((t, x) => t + (x.total_amount || 0), 0);
+  const stat = (label, value, sub) => el("div", { class: "stat-card" }, el("span", {}, label), el("strong", {}, value), sub ? el("small", {}, sub) : null);
+  host.replaceChildren(
+    el("div", { class: "stat-grid" }, stat("Total pesanan", String(orders.length)), stat("Menunggu", String(by("pending")), "perlu dikonfirmasi"), stat("Sedang dikerjakan", String(by("in_progress")) ), stat("Selesai", String(by("completed")), rupiah(revenue) + " terkumpul")),
+    el("div", { class: "stat-grid two" },
+      stat("Promo aktif", String((p.data || []).filter(x => x.active).length), `${(p.data || []).length} kode seluruhnya`),
+      stat("Pengumuman terbit", String(a.count ?? 0), "tampil real-time di lonceng pengunjung")));
+}
+
+/* ----- Pesanan ----- */
+async function viewOrders(host) {
+  const msg = el("div", { "aria-live": "polite" });
+  const list = el("div", { class: "row-list" });
+  const q = input({ type: "search", placeholder: "Cari nama, kode, atau kontak", maxlength: "60", "aria-label": "Cari pesanan" });
+  const filter = select({ "": "Semua status", ...STATUS }, { "aria-label": "Filter status" });
+  const formWrap = el("div");
+  const addBtn = el("button", { class: "button button-primary btn-sm", type: "button", onclick: () => { formWrap.hidden = !formWrap.hidden; } }, "Tambah pesanan");
+  let rows = [];
+
+  const draw = () => {
+    const term = q.value.trim().toLowerCase();
+    const shown = rows.filter(r => (!filter.value || r.status === filter.value) && (!term || [r.order_code, r.customer_name, r.customer_contact].join(" ").toLowerCase().includes(term)));
+    list.replaceChildren(...(shown.length ? shown.map(orderRow) : [el("p", { class: "promo-empty" }, "Tidak ada pesanan yang cocok.")]));
+  };
+  const load = async () => {
+    const { data, error } = await supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(300);
+    if (error) return fail(msg, error);
+    rows = data; draw();
+  };
+
+  function orderRow(r) {
+    const detail = el("div", { class: "row-detail", hidden: true });
+    const st = select(STATUS, { "aria-label": "Status pesanan", onchange: async () => {
+      const { error } = await supabase.from("orders").update({ status: st.value }).eq("id", r.id);
+      if (error) { fail(msg, error); st.value = r.status; } else { r.status = st.value; notice(msg, `Status ${r.order_code} diubah ke ${STATUS[st.value]}.`); }
+    } });
+    st.value = r.status;
+    const digits = r.customer_contact.replace(/\D/g, "").replace(/^0/, "62");
+    const wa = digits.length >= 9 ? el("a", { class: "button button-outline btn-sm", href: `https://wa.me/${digits}`, target: "_blank", rel: "noopener noreferrer" }, "WhatsApp") : null;
+    const toggle = el("button", { class: "button button-outline btn-sm", type: "button", "aria-expanded": "false", onclick: async () => {
+      detail.hidden = !detail.hidden; toggle.setAttribute("aria-expanded", String(!detail.hidden));
+      if (!detail.hidden && !detail.dataset.loaded) { detail.dataset.loaded = "1"; await fillDetail(detail, r, load); }
+    } }, "Detail");
+    return el("article", { class: "row" },
+      el("div", { class: "row-main" },
+        el("div", {}, el("strong", { class: "mono" }, r.order_code), el("span", {}, r.customer_name)),
+        el("div", { class: "row-meta" }, el("span", {}, SERVICE[r.service_type]), el("span", {}, r.total_amount != null ? rupiah(r.total_amount) : "Harga belum diisi"), el("span", {}, when(r.created_at)))),
+      el("div", { class: "row-actions" }, st, wa, toggle), detail);
+  }
+
+  formWrap.hidden = true;
+  const f = { name: input({ required: true, maxlength: "80" }), contact: input({ required: true, maxlength: "120", placeholder: "08xx atau @username" }), service: select(SERVICE), pkg: input({ maxlength: "60" }), amount: input({ type: "number", min: "0", max: "100000000", step: "1000" }), promo: input({ maxlength: "32", class: "field-input upper", autocapitalize: "characters" }), notes: el("textarea", { class: "field-input", rows: "3", maxlength: "2000" }) };
+  formWrap.append(el("form", { class: "panel form-grid", onsubmit: async e => {
+    e.preventDefault();
+    const payload = { customer_name: f.name.value.trim(), customer_contact: f.contact.value.trim(), service_type: f.service.value, package_name: f.pkg.value.trim() || null, total_amount: f.amount.value === "" ? null : Number(f.amount.value), promo_code: f.promo.value.trim().toUpperCase() || null, order_notes: f.notes.value.trim() || null };
+    const { data, error } = await supabase.from("orders").insert(payload).select("order_code").single();
+    if (error) return fail(msg, error);
+    e.target.reset(); formWrap.hidden = true; notice(msg, `Pesanan dibuat dengan nomor ${data.order_code}. Kirim nomor ini ke pelanggan.`); load();
+  } }, field("Nama pelanggan", f.name), field("Kontak", f.contact), field("Layanan", f.service), field("Paket", f.pkg), field("Total (Rp)", f.amount), field("Kode promo", f.promo), el("div", { class: "span-2" }, field("Catatan", f.notes)), el("div", { class: "span-2" }, el("button", { class: "button button-primary", type: "submit" }, "Simpan pesanan"))));
+
+  q.addEventListener("input", draw); filter.addEventListener("change", draw);
+  host.replaceChildren(el("div", { class: "toolbar" }, q, filter, addBtn), formWrap, msg, list);
+  load();
+}
+
+async function fillDetail(host, r, reload) {
+  const name = input({ value: r.customer_name, maxlength: "80" }), contact = input({ value: r.customer_contact, maxlength: "120" });
+  const amount = input({ type: "number", min: "0", max: "100000000", value: r.total_amount ?? "" });
+  const notes = el("textarea", { class: "field-input", rows: "3", maxlength: "2000" }, r.order_notes || "");
+  const out = el("div", { "aria-live": "polite" });
+  const hist = el("ol", { class: "history" }, el("li", {}, "Memuat riwayat…"));
+  const del = el("button", { class: "button btn-sm btn-danger", type: "button" }, "Hapus pesanan");
+  let armed = false;
+  del.addEventListener("click", async () => {
+    if (!armed) { armed = true; del.textContent = "Yakin? Klik lagi untuk menghapus"; setTimeout(() => { armed = false; del.textContent = "Hapus pesanan"; }, 4000); return; }
+    const { error } = await supabase.from("orders").delete().eq("id", r.id);
+    if (error) fail(out, error); else reload();
+  });
+  host.replaceChildren(el("div", { class: "form-grid" },
+    field("Nama", name), field("Kontak", contact), field("Total (Rp)", amount), field("Paket", el("input", { class: "field-input", value: r.package_name || "", disabled: true })),
+    el("div", { class: "span-2" }, field("Catatan", notes)),
+    el("div", { class: "span-2 row-actions" }, el("button", { class: "button button-primary btn-sm", type: "button", onclick: async () => {
+      const { error } = await supabase.from("orders").update({ customer_name: name.value.trim(), customer_contact: contact.value.trim(), total_amount: amount.value === "" ? null : Number(amount.value), order_notes: notes.value.trim() || null }).eq("id", r.id);
+      if (error) fail(out, error); else { notice(out, "Perubahan disimpan."); Object.assign(r, { customer_name: name.value.trim() }); }
+    } }, "Simpan perubahan"), del),
+    el("div", { class: "span-2" }, out),
+    el("div", { class: "span-2" }, el("span", { class: "field-label" }, "Riwayat status"), hist)));
+  const { data } = await supabase.from("order_events").select("status,created_at").eq("order_id", r.id).order("created_at", { ascending: false });
+  hist.replaceChildren(...((data?.length ? data : [{ status: r.status, created_at: r.created_at }]).map(e => el("li", {}, `${STATUS[e.status] || e.status} · ${when(e.created_at)}`))));
+}
+
+/* ----- Promo ----- */
+async function viewPromos(host) {
+  const msg = el("div", { "aria-live": "polite" });
+  const list = el("div", { class: "row-list" });
+  const f = { code: input({ required: true, minlength: "3", maxlength: "32", pattern: "[A-Za-z0-9_\\-]{3,32}", class: "field-input upper", autocapitalize: "characters", placeholder: "ZVXFRIEND" }),
+    type: select({ percent: "Persen (%)", fixed: "Potongan tetap (Rp)" }), value: input({ type: "number", min: "1", required: true }),
+    until: input({ type: "date" }), max: input({ type: "number", min: "1", placeholder: "Tanpa batas" }), desc: input({ maxlength: "200" }),
+    pub: input({ type: "checkbox", checked: true }) };
+  const form = el("form", { class: "panel form-grid", onsubmit: async e => {
+    e.preventDefault();
+    const payload = { code: f.code.value.trim().toUpperCase(), discount_type: f.type.value, discount_value: Number(f.value.value), description: f.desc.value.trim() || null, max_redemptions: f.max.value ? Number(f.max.value) : null, valid_until: f.until.value ? new Date(f.until.value + "T23:59:59+07:00").toISOString() : null, is_public: f.pub.checked, active: true };
+    const { error } = await supabase.from("promo_codes").insert(payload);
+    if (error) return fail(msg, error.code === "23505" ? { message: "Kode itu sudah ada." } : error);
+    e.target.reset(); f.pub.checked = true;
+    notice(msg, payload.is_public ? "Kode promo dibuat. Pengumuman sistem terkirim otomatis ke semua pengunjung." : "Kode promo dibuat (privat, tidak diumumkan).");
+    load();
+  } }, field("Kode", f.code), field("Jenis diskon", f.type), field("Nilai", f.value), field("Berlaku sampai", f.until), field("Maks. pemakaian", f.max), field("Deskripsi singkat", f.desc),
+    el("label", { class: "check span-2" }, f.pub, el("span", {}, "Umumkan ke publik (otomatis terkirim sebagai pengumuman sistem dan tampil di halaman Promo)")),
+    el("div", { class: "span-2" }, el("button", { class: "button button-primary", type: "submit" }, "Buat kode promo")));
+
+  async function load() {
+    const { data, error } = await supabase.from("promo_codes").select("*").order("created_at", { ascending: false }).limit(200);
+    if (error) return fail(msg, error);
+    list.replaceChildren(...(data.length ? data.map(promoRow) : [el("p", { class: "promo-empty" }, "Belum ada kode promo.")]));
+  }
+  function promoRow(p) {
+    const toggle = el("button", { class: "button button-outline btn-sm", type: "button", onclick: async () => {
+      const { error } = await supabase.from("promo_codes").update({ active: !p.active }).eq("id", p.id);
+      if (error) fail(msg, error); else load();
+    } }, p.active ? "Nonaktifkan" : "Aktifkan");
+    const del = el("button", { class: "button btn-sm btn-danger", type: "button" }, "Hapus");
+    let armed = false;
+    del.addEventListener("click", async () => {
+      if (!armed) { armed = true; del.textContent = "Yakin?"; setTimeout(() => { armed = false; del.textContent = "Hapus"; }, 3500); return; }
+      const { error } = await supabase.from("promo_codes").delete().eq("id", p.id);
+      if (error) fail(msg, error); else load();
+    });
+    return el("article", { class: "row" }, el("div", { class: "row-main" },
+      el("div", {}, el("strong", { class: "mono" }, p.code), el("span", {}, p.discount_type === "percent" ? `${p.discount_value}%` : rupiah(p.discount_value))),
+      el("div", { class: "row-meta" }, el("span", { class: "chip" + (p.active ? " on" : "") }, p.active ? "Aktif" : "Nonaktif"), el("span", {}, p.is_public ? "Publik" : "Privat"), el("span", {}, `${p.redemption_count}${p.max_redemptions ? " / " + p.max_redemptions : ""} dipakai`), p.valid_until ? el("span", {}, "s.d. " + new Date(p.valid_until).toLocaleDateString("id-ID")) : null)),
+      el("div", { class: "row-actions" }, toggle, del));
+  }
+  host.replaceChildren(form, msg, list); load();
+}
+
+/* ----- Pengumuman ----- */
+async function viewAnnouncements(host) {
+  const msg = el("div", { "aria-live": "polite" });
+  const list = el("div", { class: "row-list" });
+  const title = input({ required: true, maxlength: "80", placeholder: "Contoh: Libur Natal, pesanan tetap dilayani" });
+  const body = el("textarea", { class: "field-input", rows: "3", maxlength: "300", placeholder: "Isi pengumuman (opsional)" });
+  const life = select({ "": "Tanpa batas waktu", "1": "Hilang setelah 1 hari", "7": "Hilang setelah 7 hari", "30": "Hilang setelah 30 hari" });
+  const form = el("form", { class: "panel form-grid", onsubmit: async e => {
+    e.preventDefault();
+    const days = Number(life.value);
+    const { error } = await supabase.from("announcements").insert({ kind: "admin", source: "admin", title: title.value.trim(), body: body.value.trim() || null, expires_at: days ? new Date(Date.now() + days * 864e5).toISOString() : null });
+    if (error) return fail(msg, error);
+    e.target.reset(); notice(msg, "Pengumuman terkirim. Pengunjung yang sedang membuka situs langsung melihat notifikasinya."); load();
+  } }, el("div", { class: "span-2" }, field("Judul", title)), el("div", { class: "span-2" }, field("Isi", body)), field("Masa tampil", life),
+    el("div", { class: "span-2" }, el("button", { class: "button button-primary", type: "submit" }, "Luncurkan pengumuman")));
+  async function load() {
+    const { data, error } = await supabase.from("announcements").select("*").order("created_at", { ascending: false }).limit(100);
+    if (error) return fail(msg, error);
+    list.replaceChildren(...(data.length ? data.map(a => {
+      const del = el("button", { class: "button btn-sm btn-danger", type: "button" }, "Hapus"); let armed = false;
+      del.addEventListener("click", async () => {
+        if (!armed) { armed = true; del.textContent = "Yakin?"; setTimeout(() => { armed = false; del.textContent = "Hapus"; }, 3500); return; }
+        const { error: e } = await supabase.from("announcements").delete().eq("id", a.id);
+        if (e) fail(msg, e); else load();
+      });
+      return el("article", { class: "row" }, el("div", { class: "row-main" }, el("div", {}, el("strong", {}, a.title), a.body ? el("span", {}, a.body) : null),
+        el("div", { class: "row-meta" }, el("span", { class: "chip" }, a.source === "system" ? "Sistem" : "Admin"), el("span", {}, a.kind === "promo" ? "Promo" : "Pengumuman"), el("span", {}, when(a.created_at)), a.expires_at ? el("span", {}, "s.d. " + when(a.expires_at)) : null)), el("div", { class: "row-actions" }, del));
+    }) : [el("p", { class: "promo-empty" }, "Belum ada pengumuman.")]));
+  }
+  host.replaceChildren(form, msg, list); load();
+}
+
+supabase.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") logoutBtn.hidden = true; });
+route().catch(e => authCard("Tidak bisa memuat panel", e.message || "Periksa koneksi internet lalu muat ulang."));
