@@ -19,6 +19,9 @@ function el(tag, props = {}, ...kids) {
 const rupiah = n => "Rp" + Number(n || 0).toLocaleString("id-ID");
 const when = iso => new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
 const STATUS = { pending: "Menunggu", confirmed: "Dikonfirmasi", in_progress: "Dikerjakan", completed: "Selesai", cancelled: "Dibatalkan" };
+const priceLabel = r => r.total_amount == null ? "Harga belum diisi"
+  : r.total_amount === 0 ? "Gratis"
+  : (r.original_amount && r.original_amount > r.total_amount ? `${rupiah(r.total_amount)} (normal ${rupiah(r.original_amount)})` : rupiah(r.total_amount));
 const SERVICE = { "birthday-website": "Birthday Website", "friendship-website": "Friendship Website", "digital-gift": "Digital Gift", other: "Lainnya" };
 
 function notice(host, text, kind = "ok") {
@@ -173,7 +176,7 @@ async function viewOrders(host) {
     return el("article", { class: "row" },
       el("div", { class: "row-main" },
         el("div", {}, el("strong", { class: "mono" }, r.order_code), el("span", {}, r.customer_name)),
-        el("div", { class: "row-meta" }, el("span", {}, SERVICE[r.service_type]), el("span", {}, r.total_amount != null ? rupiah(r.total_amount) : "Harga belum diisi"), el("span", {}, when(r.created_at)))),
+        el("div", { class: "row-meta" }, el("span", {}, SERVICE[r.service_type]), (r._priceEl = el("span", { class: r.total_amount === 0 ? "chip on" : "" }, priceLabel(r))), el("span", {}, when(r.created_at)))),
       el("div", { class: "row-actions" }, st, wa, toggle), detail);
   }
 
@@ -205,12 +208,50 @@ async function fillDetail(host, r, reload) {
     const { error } = await supabase.from("orders").delete().eq("id", r.id);
     if (error) fail(out, error); else reload();
   });
+  const priceOut = el("div", { "aria-live": "polite" });
+  const priceNow = el("strong", { class: "price-now" });
+  const priceNote = el("small", {});
+  const cutKind = select({ rp: "Potong (Rp)", pct: "Potong (%)" }, { "aria-label": "Jenis potongan" });
+  const cutVal = input({ type: "number", min: "1", step: "1", placeholder: "Nilai potongan", "aria-label": "Nilai potongan" });
+  const base = () => r.original_amount ?? r.total_amount;
+  const showPrice = () => {
+    priceNow.textContent = r.total_amount == null ? "Belum diisi" : r.total_amount === 0 ? "Gratis" : rupiah(r.total_amount);
+    priceNote.textContent = r.original_amount != null && r.original_amount !== r.total_amount ? `Harga normal ${rupiah(r.original_amount)}, potongan ${rupiah(r.original_amount - (r.total_amount ?? 0))}` : "Tanpa potongan";
+    amount.value = r.total_amount ?? "";
+    if (r._priceEl) { r._priceEl.textContent = priceLabel(r); r._priceEl.className = r.total_amount === 0 ? "chip on" : ""; }
+    restore.hidden = r.original_amount == null;
+  };
+  async function savePrice(total, original, doneText) {
+    const { error } = await supabase.from("orders").update({ total_amount: total, original_amount: original }).eq("id", r.id);
+    if (error) return fail(priceOut, /original_amount/.test(error.message || "") ? { message: "Kolom potongan belum ada. Jalankan supabase/003_price_discount.sql dulu." } : error);
+    r.total_amount = total; r.original_amount = original; showPrice(); notice(priceOut, doneText);
+  }
+  const apply = el("button", { class: "button button-primary btn-sm", type: "button", onclick: async () => {
+    const b = base(), v = Number(cutVal.value);
+    if (!b) return notice(priceOut, "Isi harga normal dulu di kolom Total, lalu simpan.", "err");
+    if (!Number.isFinite(v) || v <= 0) return notice(priceOut, "Isi nilai potongan lebih dari 0.", "err");
+    if (cutKind.value === "pct" && v > 100) return notice(priceOut, "Potongan persen maksimal 100.", "err");
+    const cut = cutKind.value === "pct" ? Math.round(b * v / 100) : Math.round(v);
+    const total = Math.max(0, b - cut);
+    await savePrice(total, b, total === 0 ? "Pesanan jadi gratis." : `Harga akhir ${rupiah(total)} (potongan ${rupiah(b - total)}).`);
+    cutVal.value = "";
+  } }, "Terapkan potongan");
+  const free = el("button", { class: "button btn-sm btn-free", type: "button", onclick: async () => {
+    const b = base();
+    await savePrice(0, b ?? null, "Pesanan digratiskan (Rp0).");
+  } }, "Gratiskan");
+  const restore = el("button", { class: "button button-outline btn-sm", type: "button", hidden: true, onclick: () => savePrice(r.original_amount, null, "Potongan dibatalkan, harga kembali normal.") }, "Batalkan potongan");
+  const priceBox = el("div", { class: "span-2 price-box" },
+    el("div", { class: "price-head" }, el("div", {}, el("span", { class: "field-label" }, "Harga akhir"), priceNow, priceNote)),
+    el("div", { class: "price-controls" }, cutKind, cutVal, apply, free, restore), priceOut);
+  showPrice();
   host.replaceChildren(el("div", { class: "form-grid" },
-    field("Nama", name), field("Kontak", contact), field("Total (Rp)", amount), field("Paket", el("input", { class: "field-input", value: r.package_name || "", disabled: true })),
+    field("Nama", name), field("Kontak", contact), field("Harga normal / total (Rp)", amount, "Isi lalu Simpan perubahan, baru terapkan potongan"), field("Paket", el("input", { class: "field-input", value: r.package_name || "", disabled: true })),
+    priceBox,
     el("div", { class: "span-2" }, field("Catatan", notes)),
     el("div", { class: "span-2 row-actions" }, el("button", { class: "button button-primary btn-sm", type: "button", onclick: async () => {
       const { error } = await supabase.from("orders").update({ customer_name: name.value.trim(), customer_contact: contact.value.trim(), total_amount: amount.value === "" ? null : Number(amount.value), order_notes: notes.value.trim() || null }).eq("id", r.id);
-      if (error) fail(out, error); else { notice(out, "Perubahan disimpan."); Object.assign(r, { customer_name: name.value.trim() }); }
+      if (error) fail(out, error); else { notice(out, "Perubahan disimpan."); Object.assign(r, { customer_name: name.value.trim(), total_amount: amount.value === "" ? null : Number(amount.value) }); showPrice(); }
     } }, "Simpan perubahan"), del),
     el("div", { class: "span-2" }, out),
     el("div", { class: "span-2" }, el("span", { class: "field-label" }, "Riwayat status"), hist)));

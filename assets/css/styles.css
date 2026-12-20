@@ -164,3 +164,55 @@ select.field-input{appearance:auto}
 .admin-main{padding-top:24px}
 }
 .template-preview{color:#3a2d3b}.template-preview .preview-label{color:#6d5a6c}
+
+/* ===== Formulir pemesanan ===== */
+.order-action{align-items:stretch}
+.order-action h3{margin-bottom:6px}
+.order-form{display:grid;gap:0;margin:14px 0 6px}
+.order-form .field-input{margin:8px 0 14px;padding:12px 14px;font-size:14px}
+.order-form textarea.field-input{resize:vertical;min-height:84px}
+.order-form .form-message{margin:0 0 12px}
+.order-form .form-message:empty{display:none}
+.choice-group{border:0;padding:0;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.choice-group legend{padding:0;margin-bottom:8px;width:100%}
+.choice{display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.choice input{width:18px;height:18px;accent-color:var(--pink-deep)}
+.order-form [hidden]{display:none}
+.order-action .text-link{margin-top:10px}
+.field-input.invalid{border-color:#c23b31}
+
+/* ===== Header mengikuti tema ===== */
+:root{--hd-bg:#fff;--hd-border:#e8dce3;--hd-shadow:0 8px 24px #3b2a3814;--hd-fg:#29222d;--hd-link:#5e5160;--hd-hover:#f4ebf0;--hd-active:#efe2ea;--hd-btn:#f4ebf0;--hd-cta-bg:#29222d;--hd-cta-fg:#fff;--hd-cta-hover:#41344a;--hd-sub:#7d6f80;--hd-div:#eee4e9;--hd-accent:#c4457a}
+html[data-theme=dark]{--hd-bg:#1d1624;--hd-border:#ffffff24;--hd-shadow:0 8px 24px #0000004d;--hd-fg:#f1e9f2;--hd-link:#d2c6d6;--hd-hover:#ffffff14;--hd-active:#ffffff1f;--hd-btn:#ffffff14;--hd-cta-bg:#f4b3c9;--hd-cta-fg:#2a1d27;--hd-cta-hover:#f8c7d7;--hd-sub:#b9abc0;--hd-div:#ffffff14;--hd-accent:#f4b3c9}
+.brand img.logo-light{display:block}.brand img.logo-dark{display:none}
+html[data-theme=dark] .brand img.logo-light{display:none}html[data-theme=dark] .brand img.logo-dark{display:block}
+.footer-brand img{display:block}
+.site-header{background:var(--hd-bg);border-color:var(--hd-border);box-shadow:var(--hd-shadow);color:var(--hd-fg)}
+.nav-link{color:var(--hd-link)}
+.nav-link:hover{background:var(--hd-hover);color:var(--hd-fg)}
+.nav-link.active{background:var(--hd-active);color:var(--hd-fg)}
+.nav-cta,.nav-cta.active{background:var(--hd-cta-bg);color:var(--hd-cta-fg)}
+.nav-cta:hover{background:var(--hd-cta-hover);color:var(--hd-cta-fg)}
+.icon-btn{background:var(--hd-btn);color:var(--hd-fg)}.icon-btn:hover{background:var(--hd-active)}
+.bell-badge{border-color:var(--hd-bg);background:#d9467f;color:#fff}html[data-theme=dark] .bell-badge{background:#f4b3c9;color:#2a1d27}
+.menu-toggle{background:var(--hd-btn)}.menu-toggle span{background:var(--hd-fg)}
+.hdr-link{color:var(--hd-link)}.hdr-btn{background:var(--hd-btn);color:var(--hd-fg)}
+.site-header :focus-visible{outline-color:var(--hd-accent)}
+.bell-panel{background:var(--hd-bg);color:var(--hd-fg);border-color:var(--hd-border);box-shadow:0 16px 40px #3b2a3824}
+html[data-theme=dark] .bell-panel{box-shadow:0 16px 40px #00000066}
+.bell-head button,.n-link{color:var(--hd-accent)}
+.n-item+.n-item{border-color:var(--hd-div)}
+.n-icon{background:var(--hd-btn);color:var(--hd-accent)}
+.n-promo .n-icon{background:#f4b3c9;color:#2a1d27}
+.n-head{color:var(--hd-sub)}.n-text p{color:var(--hd-link)}
+@media(max-width:1000px){.pill-nav{background:var(--hd-bg);border-color:var(--hd-border);box-shadow:var(--hd-shadow)}}
+.splash{background:#15101a}
+
+.price-box{background:var(--soft);border-radius:14px;padding:14px 16px;margin:0 0 14px}
+.price-head{display:flex;justify-content:space-between;gap:12px;margin-bottom:10px}
+.price-now{display:block;font-size:26px;font-weight:600;letter-spacing:-.02em;margin:2px 0}
+.price-box small{display:block;font-size:12px;color:var(--muted)}
+.price-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.price-controls .field-input{margin:0;width:auto;padding:9px 12px;font-size:14px;flex:0 1 150px}
+.btn-free{background:#d8f0e0;color:#1d5a35;border:1px solid #b9dfc8}.btn-free:hover{background:#c9e8d4}
+html[data-theme=dark] .btn-free{background:#173326;color:#9fdcb7;border-color:#2a5a3f}html[data-theme=dark] .btn-free:hover{background:#1d3f2e}
+[hidden]{display:none!important}

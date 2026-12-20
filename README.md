@@ -37,3 +37,5 @@ Supabase setup files are in `supabase/`. Configure the project URL and anon/publ
 - Tema terang/gelap (mengikuti sistem, bisa diganti dari header), splash screen sekali per sesi.
 - Lonceng notifikasi, pengumuman gaya iOS real-time, dan pesan sambutan sesuai jam dan hari.
 - Menu Promo dan Cek pesanan di navbar.
+- Admin bisa memotong harga pesanan (Rp atau persen), menggratiskan, dan membatalkan potongan; butuh `supabase/003_price_discount.sql`.
+- Header mengikuti tema: terang di mode terang, gelap di mode gelap, dengan varian logo masing-masing.

@@ -2,7 +2,7 @@
 
 1. Buat project Supabase.
 2. Buka SQL Editor lalu jalankan `schema.sql`. Gunakan project baru; tabel yang sudah ada tidak ikut diubah (`create table if not exists`). Untuk project lama, tambahkan constraint dan kolom secara manual, atau backup lalu buat ulang tabelnya.
-3. Jalankan `002_announcements_promos.sql` (pengumuman, promo publik, announcement otomatis saat kode promo dibuat, dan Realtime).
+3. Jalankan `002_announcements_promos.sql` (pengumuman, promo publik, announcement otomatis saat kode promo dibuat, dan Realtime), lalu `003_price_discount.sql` (kolom harga normal untuk fitur potong harga dan gratis).
 4. URL dan publishable key project ini sudah terpasang di `assets/js/supabase.js`. Key ini memang boleh publik; yang tidak boleh publik hanya `service_role`.
 5. Jangan pernah menaruh `service_role` key di kode frontend, GitHub, atau GitHub Pages.
 6. Buat akun admin pertama, lalu beri `app_metadata.role = "admin"` lewat proses server (SQL Editor atau Admin API), bukan dari form di browser.
