@@ -61,3 +61,7 @@ Setelah itu logout dan login lagi supaya token memuat peran admin.
 - Halaman `/saran/` menyimpan masukan pengunjung ke tabel `suggestions`. Pengunjung hanya boleh mengirim (tidak bisa membaca saran orang lain), dan hanya kolom jenis, nama, kontak, pesan yang bisa mereka isi.
 - Perlindungan spam: kolom jebakan tersembunyi (honeypot), jeda 60 detik per perangkat, dan pembatas 20 saran per menit untuk seluruh situs di database.
 - Admin membaca di tab **Saran** (ada lencana jumlah yang belum dibaca), bisa menandai dibaca, membalas lewat WhatsApp bila ada nomor, dan menghapus.
+
+## Pesanan online (wajib)
+
+Jalankan `005_orders_live.sql` di SQL Editor. Ini mengaktifkan pencatatan pesanan dari beranda, Cek pesanan, dan kuota promo (tidak perlu Edge Function). Jalankan lagi jika `schema.sql` diulang.

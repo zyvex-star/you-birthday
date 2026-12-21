@@ -231,3 +231,11 @@ html[data-theme=dark] .form-message.ok{color:#9fdcb7}html[data-theme=dark] .form
 .tab-badge{display:inline-block;margin-left:8px;min-width:20px;padding:0 6px;border-radius:10px;background:#d9467f;color:#fff;font-size:12px;line-height:20px;text-align:center}
 .row.unread{border-color:#e6b8cc}html[data-theme=dark] .row.unread{border-color:#6a3a52}
 .sug-text{margin:8px 0 0;font-size:14px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+
+/* Navbar rapi: logo sudah berfungsi sebagai Home di layar lebar; menu HP dua kolom */
+.pill-nav .nav-link{white-space:nowrap}
+@media(min-width:1001px){.pill-nav .nav-home{display:none}.pill-nav .nav-cta{margin-left:8px}}
+@media(max-width:1000px){.pill-nav.open{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-height:calc(100dvh - 100px);overflow:auto}.pill-nav .nav-cta{grid-column:1/-1}
+body:has(.pill-nav.open) .toast-stack,body:has(.bell-panel:not([hidden])) .toast-stack{display:none}}
+@media(max-width:680px){.admin-main .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;border-radius:18px;padding:6px}.admin-main .tab{border-radius:12px;padding:10px 4px;text-align:center}}
+#lookup-form .field{margin-top:12px}

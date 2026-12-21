@@ -196,7 +196,15 @@ async function viewOrders(host) {
   } }, field("Nama pelanggan", f.name), field("Kontak", f.contact), field("Layanan", f.service), field("Paket", f.pkg), field("Total (Rp)", f.amount), field("Kode promo", f.promo), el("div", { class: "span-2" }, field("Catatan", f.notes)), el("div", { class: "span-2" }, el("button", { class: "button button-primary", type: "submit" }, "Simpan pesanan"))));
 
   q.addEventListener("input", draw); filter.addEventListener("change", draw);
-  host.replaceChildren(el("div", { class: "toolbar" }, q, filter, addBtn), formWrap, msg, list);
+  const csvBtn = el("button", { class: "button button-outline btn-sm", type: "button", onclick: () => {
+    const cols = ["order_code", "created_at", "customer_name", "customer_contact", "service_type", "status", "total_amount", "promo_code", "order_notes"];
+    // awalan ' supaya isian pelanggan tidak dijalankan sebagai rumus di Excel
+    const cell = v => { let t = String(v ?? ""); if (/^\s*[=+\-@]|^[\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
+    const url = URL.createObjectURL(new Blob(["\ufeff" + [cols.join(","), ...rows.map(r => cols.map(c => cell(r[c])).join(","))].join("\r\n")], { type: "text/csv" }));
+    el("a", { href: url, download: "pesanan-zvx.csv" }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } }, "Unduh CSV");
+  host.replaceChildren(el("div", { class: "toolbar" }, q, filter, addBtn, csvBtn), formWrap, msg, list);
   load();
 }
 
@@ -205,6 +213,7 @@ async function fillDetail(host, r, reload) {
   const amount = input({ type: "number", min: "0", max: "100000000", value: r.total_amount ?? "" });
   const notes = el("textarea", { class: "field-input", rows: "3", maxlength: "2000" }, r.order_notes || "");
   const out = el("div", { "aria-live": "polite" });
+  const note = input({ value: r.public_note || "", maxlength: "300", placeholder: "Terlihat pelanggan di Cek pesanan" });
   const hist = el("ol", { class: "history" }, el("li", {}, "Memuat riwayat…"));
   const del = el("button", { class: "button btn-sm btn-danger", type: "button" }, "Hapus pesanan");
   let armed = false;
@@ -254,9 +263,14 @@ async function fillDetail(host, r, reload) {
     field("Nama", name), field("Kontak", contact), field("Harga normal / total (Rp)", amount, "Isi lalu Simpan perubahan, baru terapkan potongan"), field("Paket", el("input", { class: "field-input", value: r.package_name || "", disabled: true })),
     priceBox,
     el("div", { class: "span-2" }, field("Catatan", notes)),
+    el("div", { class: "span-2" }, field("Kabar untuk pelanggan", note), r.promo_code ? el("small", {}, `Memakai kode promo ${r.promo_code}. Cek nilainya di tab Promo lalu terapkan potongan.`) : null),
     el("div", { class: "span-2 row-actions" }, el("button", { class: "button button-primary btn-sm", type: "button", onclick: async () => {
-      const { error } = await supabase.from("orders").update({ customer_name: name.value.trim(), customer_contact: contact.value.trim(), total_amount: amount.value === "" ? null : Number(amount.value), order_notes: notes.value.trim() || null }).eq("id", r.id);
-      if (error) fail(out, error); else { notice(out, "Perubahan disimpan."); Object.assign(r, { customer_name: name.value.trim(), total_amount: amount.value === "" ? null : Number(amount.value) }); showPrice(); }
+      const total = amount.value === "" ? null : Number(amount.value);
+      const changes = { customer_name: name.value.trim(), customer_contact: contact.value.trim(), total_amount: total, order_notes: notes.value.trim() || null, public_note: note.value.trim() || null };
+      // total baru di atas harga normal (atau dikosongkan) berarti potongan lama tidak berlaku lagi
+      if (r.original_amount != null && (total == null || total > r.original_amount)) changes.original_amount = null;
+      const { error } = await supabase.from("orders").update(changes).eq("id", r.id);
+      if (error) fail(out, error); else { notice(out, "Perubahan disimpan."); Object.assign(r, changes); showPrice(); }
     } }, "Simpan perubahan"), del),
     el("div", { class: "span-2" }, out),
     el("div", { class: "span-2" }, el("span", { class: "field-label" }, "Riwayat status"), hist)));

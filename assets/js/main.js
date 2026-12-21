@@ -24,17 +24,18 @@ if (form) {
 
   form.addEventListener("input", event => { event.target.classList.remove("invalid"); message.textContent = ""; });
 
-  form.addEventListener("submit", event => {
+  form.addEventListener("submit", async event => {
     event.preventDefault();
     message.textContent = "";
     form.querySelectorAll(".invalid").forEach(n => n.classList.remove("invalid"));
 
     const buyer = clean(form.elements.buyer.value);
+    const contact = clean(form.elements.contact.value);
     const recipient = clean(form.elements.recipient.value);
     const details = clean(form.elements.details.value, true);
     const promo = usePromo() ? clean(promoInput.value).toUpperCase() : "";
 
-    const missing = [["buyer", buyer, "nama kamu"], ["recipient", recipient, "penerima hadiah"], ["details", details, "detail pesanan"]].find(([, v]) => !v);
+    const missing = [["buyer", buyer, "nama kamu"], ["contact", contact, "nomor WhatsApp"], ["recipient", recipient, "penerima hadiah"], ["details", details, "detail pesanan"]].find(([, v]) => !v);
     if (missing) {
       form.elements[missing[0]].classList.add("invalid"); form.elements[missing[0]].focus();
       message.textContent = `Isi ${missing[2]} dulu ya.`; return;
@@ -45,25 +46,33 @@ if (form) {
       return;
     }
 
+    const button = form.querySelector("button[type=submit]");
+    button.disabled = true;
+    message.textContent = "Menyimpan pesanan…";
+    let saved = null;
+    try {
+      const { supabase } = await import("./supabase.js");
+      const { data, error } = await supabase.rpc("create_order", { p_buyer: buyer, p_contact: contact, p_recipient: recipient, p_service: form.elements.service.value, p_details: details, p_promo: promo || null });
+      if (!error) saved = data;
+    } catch { /* tanpa koneksi database: tetap bisa pesan lewat WhatsApp */ }
+    button.disabled = false;
+    if (saved && !saved.ok) { message.textContent = saved.error; return; }
+
     const text = [
       "Halo ZVX You Birthday, saya mau pesan.",
       "",
+      ...(saved ? [`Nomor pesanan: ${saved.order_code}`] : []),
       `Nama pemesan: ${buyer}`,
       `Untuk: ${recipient}`,
-      `Jenis pesanan: ${form.elements.service.value}`,
+      `Jenis pesanan: ${form.elements.service.selectedOptions[0].text}`,
       `Detail pesanan: ${details}`,
       `Kode promo: ${promo || "Tidak pakai"}`
     ].join("\n");
-    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
-
-    const win = window.open(url, "_blank", "noopener");
-    message.replaceChildren();
-    if (win) message.textContent = "WhatsApp dibuka. Tinggal kirim pesannya.";
-    else {   // pop-up diblokir: sediakan tautan manual
-      const link = document.createElement("a");
-      link.href = url; link.target = "_blank"; link.rel = "noopener"; link.textContent = "Buka WhatsApp";
-      message.append("Pop-up diblokir. ", link, " untuk mengirim pesanan.");
-    }
+    const link = document.createElement("a");
+    link.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+    link.target = "_blank"; link.rel = "noopener"; link.className = "button button-outline"; link.textContent = "Kirim ke WhatsApp ↗";
+    message.replaceChildren(saved ? `Pesanan tersimpan. Nomor kamu: ${saved.order_code} (catat untuk cek status). ` : "Pesanan belum tersimpan online, kirim lewat WhatsApp. ", link);
+    if (saved) form.reset(), promoField.hidden = true;
   });
 }
 
