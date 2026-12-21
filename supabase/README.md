@@ -2,7 +2,7 @@
 
 1. Buat project Supabase.
 2. Buka SQL Editor lalu jalankan `schema.sql`. Gunakan project baru; tabel yang sudah ada tidak ikut diubah (`create table if not exists`). Untuk project lama, tambahkan constraint dan kolom secara manual, atau backup lalu buat ulang tabelnya.
-3. Jalankan `002_announcements_promos.sql` (pengumuman, promo publik, announcement otomatis saat kode promo dibuat, dan Realtime), lalu `003_price_discount.sql` (kolom harga normal untuk fitur potong harga dan gratis).
+3. Jalankan `002_announcements_promos.sql` (pengumuman, promo publik, announcement otomatis saat kode promo dibuat, dan Realtime), lalu `003_price_discount.sql` (kolom harga normal untuk fitur potong harga dan gratis), lalu `004_suggestions.sql` (kotak saran dari pengunjung).
 4. URL dan publishable key project ini sudah terpasang di `assets/js/supabase.js`. Key ini memang boleh publik; yang tidak boleh publik hanya `service_role`.
 5. Jangan pernah menaruh `service_role` key di kode frontend, GitHub, atau GitHub Pages.
 6. Buat akun admin pertama, lalu beri `app_metadata.role = "admin"` lewat proses server (SQL Editor atau Admin API), bukan dari form di browser.
@@ -55,3 +55,9 @@ Setelah itu logout dan login lagi supaya token memuat peran admin.
 - Admin menerbitkan pengumuman di tab **Pengumuman**; pengunjung yang sedang membuka situs langsung melihat notifikasi gaya iOS (Realtime), dan isinya masuk ke lonceng.
 - Saat admin membuat kode promo publik, trigger `promo_codes_announce` otomatis membuat pengumuman sistem. Promo privat (kotak "Umumkan ke publik" tidak dicentang) tidak diumumkan.
 - Jika notifikasi tidak muncul real-time, pastikan `002_announcements_promos.sql` sudah dijalankan penuh (bagian Realtime di akhir file); situs tetap memeriksa pengumuman baru tiap 60 detik sebagai cadangan.
+
+## Kotak saran
+
+- Halaman `/saran/` menyimpan masukan pengunjung ke tabel `suggestions`. Pengunjung hanya boleh mengirim (tidak bisa membaca saran orang lain), dan hanya kolom jenis, nama, kontak, pesan yang bisa mereka isi.
+- Perlindungan spam: kolom jebakan tersembunyi (honeypot), jeda 60 detik per perangkat, dan pembatas 20 saran per menit untuk seluruh situs di database.
+- Admin membaca di tab **Saran** (ada lencana jumlah yang belum dibaca), bisa menandai dibaca, membalas lewat WhatsApp bila ada nomor, dan menghapus.

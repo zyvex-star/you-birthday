@@ -152,13 +152,21 @@ setInterval(() => { if (panel && !panel.hidden) renderPanel(); }, 30000);   // j
 /* ---------- Notifikasi gaya iOS ---------- */
 const stack = $("#toast-stack");
 const queue = [];
-let showing = false;
-function toast(item) { queue.push(item); if (!showing) next(); }
+let current = null;                 // { el, close, shownAt }
+const MIN_SHOW_MS = 1400;           // notifikasi baru menggantikan yang lama setelah sempat terbaca
+
+function toast(item) {
+  queue.push(item);
+  if (!current) next();
+  else {
+    const wait = Math.max(0, MIN_SHOW_MS - (Date.now() - current.shownAt));
+    setTimeout(() => current?.close(), wait);   // yang lama naik ke atas, yang baru turun menggantikan
+  }
+}
+
 function next() {
   const item = queue.shift();
-  if (!item) { showing = false; return; }
-  showing = true;
-  const kind = item.id === "welcome" ? "system" : item.kind;
+  if (!item) { current = null; return; }
   const el = document.createElement("div");
   el.className = "ios-toast"; el.setAttribute("role", "status");
   const top = document.createElement("div"); top.className = "ios-top";
@@ -170,25 +178,45 @@ function next() {
   el.append(top, title);
   if (item.body) { const p = document.createElement("p"); p.textContent = item.body; el.append(p); }
   stack.append(el);
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("in")));
+  // dua frame agar transisi masuk (pegas) benar-benar berjalan
+  requestAnimationFrame(() => requestAnimationFrame(() => { el.classList.add("in"); try { navigator.vibrate?.(8); } catch {} }));
 
   let done = false, timer;
   const close = () => {
     if (done) return; done = true; clearTimeout(timer);
-    el.classList.remove("in"); el.classList.add("out");
-    setTimeout(() => { el.remove(); next(); }, 380);
+    el.classList.remove("dragging", "in"); el.classList.add("out");
+    el.style.transform = "";
+    setTimeout(() => { el.remove(); current = null; next(); }, 360);
   };
+  current = { el, close, shownAt: Date.now() };
   timer = setTimeout(close, 6500);
-  let y0 = null, dy = 0;
-  el.addEventListener("pointerdown", e => { y0 = e.clientY; dy = 0; el.setPointerCapture(e.pointerId); clearTimeout(timer); });
-  el.addEventListener("pointermove", e => { if (y0 === null) return; dy = Math.min(0, e.clientY - y0); el.style.transform = `translateY(${dy}px)`; });
-  el.addEventListener("pointerup", () => {
-    if (y0 === null) return;
-    y0 = null;
-    if (dy < -28) { el.style.transform = ""; close(); }
-    else if (dy > -6) { close(); if (panel) setPanel(true); }       // ketuk: buka daftar notifikasi
-    else { el.style.transform = ""; timer = setTimeout(close, 3000); }
+
+  // Geser ke atas untuk menutup; tarik ke bawah terasa berat (karet), lalu kembali seperti pegas.
+  let y0 = null, dy = 0, lastY = 0, lastT = 0, vy = 0, moved = false;
+  el.addEventListener("pointerdown", e => {
+    y0 = e.clientY; lastY = y0; lastT = e.timeStamp; dy = 0; vy = 0; moved = false;
+    el.setPointerCapture(e.pointerId); clearTimeout(timer); el.classList.add("dragging");
   });
+  el.addEventListener("pointermove", e => {
+    if (y0 === null) return;
+    const raw = e.clientY - y0;
+    if (Math.abs(raw) > 6) moved = true;
+    dy = raw < 0 ? raw : Math.min(26, raw * 0.22);
+    const dt = e.timeStamp - lastT;
+    if (dt > 0) vy = (e.clientY - lastY) / dt;
+    lastY = e.clientY; lastT = e.timeStamp;
+    el.style.transform = `translateY(${dy}px) scale(${1 - Math.min(Math.abs(dy), 80) / 1200})`;
+  });
+  const release = cancelled => {
+    if (y0 === null) return;
+    y0 = null; el.classList.remove("dragging");
+    if (!cancelled && (dy < -28 || vy < -0.6)) return close();                     // geser atau lempar ke atas
+    if (!cancelled && !moved) { close(); if (panel) setPanel(true); return; }        // ketuk: buka daftar notifikasi
+    el.style.transform = "";                                                          // kembali ke posisi dengan pegas
+    timer = setTimeout(close, 3000);
+  };
+  el.addEventListener("pointerup", () => release(false));
+  el.addEventListener("pointercancel", () => release(true));
 }
 
 /* ---------- Data dari Supabase ---------- */

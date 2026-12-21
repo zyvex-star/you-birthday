@@ -110,7 +110,7 @@ async function showMfaEnroll(factors) {
 }
 
 /* ---------- Dashboard ---------- */
-const TABS = [["ringkasan", "Ringkasan"], ["pesanan", "Pesanan"], ["promo", "Promo"], ["pengumuman", "Pengumuman"]];
+const TABS = [["ringkasan", "Ringkasan"], ["pesanan", "Pesanan"], ["promo", "Promo"], ["pengumuman", "Pengumuman"], ["saran", "Saran"]];
 let current = "ringkasan";
 
 function showDashboard(user) {
@@ -118,7 +118,12 @@ function showDashboard(user) {
   const tabs = el("div", { class: "tabs", role: "tablist" }, TABS.map(([id, label]) =>
     el("button", { type: "button", role: "tab", class: "tab" + (id === current ? " active" : ""), "aria-selected": String(id === current), onclick: () => { current = id; showDashboard(user); } }, label)));
   app.replaceChildren(el("div", { class: "admin-top" }, el("div", {}, el("div", { class: "section-kicker" }, "Admin"), el("h1", { class: "admin-title" }, "Panel pengelolaan")), el("span", { class: "chip" }, user.email)), tabs, body);
-  ({ ringkasan: viewSummary, pesanan: viewOrders, promo: viewPromos, pengumuman: viewAnnouncements })[current](body);
+  ({ ringkasan: viewSummary, pesanan: viewOrders, promo: viewPromos, pengumuman: viewAnnouncements, saran: viewSuggestions })[current](body);
+  // lencana jumlah saran yang belum dibaca
+  supabase.from("suggestions").select("id", { count: "exact", head: true }).eq("is_read", false).then(({ count }) => {
+    const tab = [...tabs.children].find(t => t.textContent.startsWith("Saran"));
+    if (tab && count) tab.replaceChildren("Saran", el("span", { class: "tab-badge" }, String(count > 99 ? "99+" : count)));
+  });
 }
 
 async function viewSummary(host) {
@@ -334,6 +339,47 @@ async function viewAnnouncements(host) {
     }) : [el("p", { class: "promo-empty" }, "Belum ada pengumuman.")]));
   }
   host.replaceChildren(form, msg, list); load();
+}
+
+
+/* ----- Saran ----- */
+const KIND = { saran: "Saran", kendala: "Kendala", ide: "Ide fitur" };
+async function viewSuggestions(host) {
+  const msg = el("div", { "aria-live": "polite" });
+  const list = el("div", { class: "row-list" });
+  const only = select({ "": "Semua", unread: "Belum dibaca" }, { "aria-label": "Filter saran" });
+  let rows = [];
+  const draw = () => {
+    const shown = rows.filter(r => only.value !== "unread" || !r.is_read);
+    list.replaceChildren(...(shown.length ? shown.map(row) : [el("p", { class: "promo-empty" }, "Belum ada saran.")]));
+  };
+  async function load() {
+    const { data, error } = await supabase.from("suggestions").select("*").order("created_at", { ascending: false }).limit(200);
+    if (error) return fail(msg, error);
+    rows = data; draw();
+  }
+  function row(r) {
+    const digits = (r.contact || "").replace(/\D/g, "").replace(/^0/, "62");
+    const wa = digits.length >= 9 && !(r.contact || "").includes("@") ? el("a", { class: "button button-outline btn-sm", href: `https://wa.me/${digits}`, target: "_blank", rel: "noopener noreferrer" }, "Balas WhatsApp") : null;
+    const read = el("button", { class: "button button-outline btn-sm", type: "button", onclick: async () => {
+      const { error } = await supabase.from("suggestions").update({ is_read: !r.is_read }).eq("id", r.id);
+      if (error) fail(msg, error); else { r.is_read = !r.is_read; draw(); }
+    } }, r.is_read ? "Tandai belum dibaca" : "Tandai dibaca");
+    const del = el("button", { class: "button btn-sm btn-danger", type: "button" }, "Hapus"); let armed = false;
+    del.addEventListener("click", async () => {
+      if (!armed) { armed = true; del.textContent = "Yakin?"; setTimeout(() => { armed = false; del.textContent = "Hapus"; }, 3500); return; }
+      const { error } = await supabase.from("suggestions").delete().eq("id", r.id);
+      if (error) fail(msg, error); else load();
+    });
+    return el("article", { class: "row" + (r.is_read ? "" : " unread") },
+      el("div", { class: "row-main" },
+        el("div", {}, el("strong", {}, r.name || "Tanpa nama"), el("span", { class: "chip" }, KIND[r.kind] || r.kind), r.is_read ? null : el("span", { class: "chip on" }, "Baru")),
+        el("p", { class: "sug-text" }, r.message),
+        el("div", { class: "row-meta" }, r.contact ? el("span", {}, r.contact) : el("span", {}, "Tanpa kontak"), el("span", {}, when(r.created_at)))),
+      el("div", { class: "row-actions" }, wa, read, del));
+  }
+  only.addEventListener("change", draw);
+  host.replaceChildren(el("div", { class: "toolbar" }, only), msg, list); load();
 }
 
 supabase.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") logoutBtn.hidden = true; });

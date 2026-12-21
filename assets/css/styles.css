@@ -80,10 +80,11 @@ html[data-theme=dark] ::selection{background:#6b3a50;color:#fff}
 
 /* ===== Notifikasi gaya iOS ===== */
 .toast-stack{position:fixed;top:92px;inset-inline:0;z-index:60;display:grid;justify-items:center;gap:8px;padding-inline:12px;pointer-events:none}
-.ios-toast{pointer-events:auto;width:min(420px,100%);background:var(--pop);color:var(--ink);border:1px solid var(--hair);border-radius:22px;padding:12px 16px 14px;box-shadow:0 14px 36px #0000003d;transform:translateY(-150%) scale(.96);opacity:0;transition:transform .45s cubic-bezier(.2,.9,.25,1),opacity .3s;touch-action:none;cursor:pointer;user-select:none}
+.ios-toast{pointer-events:auto;width:min(420px,100%);background:var(--pop);color:var(--ink);border:1px solid var(--hair);border-radius:24px;padding:12px 16px 14px;box-shadow:0 14px 36px #0000003d;transform:translateY(-130%) scale(.9);opacity:0;transform-origin:50% 0;transition:transform .65s cubic-bezier(.3,1.35,.5,1),opacity .25s ease;touch-action:none;cursor:pointer;user-select:none;will-change:transform}
 .ios-toast.in{transform:none;opacity:1}
-.ios-toast.out{transform:translateY(-150%) scale(.96);opacity:0;transition:transform .35s ease-in,opacity .3s}
-.ios-toast:active{transition:opacity .3s}
+.ios-toast.in:active{transform:scale(.97);transition:transform .15s ease}
+.ios-toast.dragging{transition:none}
+.ios-toast.out{transform:translateY(-130%) scale(.92);opacity:0;transition:transform .36s cubic-bezier(.5,0,.9,.4),opacity .3s ease .05s}
 .ios-top{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-bottom:6px}
 .ios-top img{border-radius:5px}.ios-top time{margin-inline-start:auto}
 .ios-toast strong{display:block;font-size:15px;font-weight:600}
@@ -216,3 +217,17 @@ html[data-theme=dark] .bell-panel{box-shadow:0 16px 40px #00000066}
 .btn-free{background:#d8f0e0;color:#1d5a35;border:1px solid #b9dfc8}.btn-free:hover{background:#c9e8d4}
 html[data-theme=dark] .btn-free{background:#173326;color:#9fdcb7;border-color:#2a5a3f}html[data-theme=dark] .btn-free:hover{background:#1d3f2e}
 [hidden]{display:none!important}
+
+/* ===== Saran ===== */
+.counter{font-size:12px;color:var(--muted);text-align:right;margin:-8px 0 14px}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.field-label .inline{font-weight:400;color:var(--muted);font-size:12px;margin:0;display:inline}
+.form-message.ok{color:#1d5a35}.form-message.err{color:#b3261e}
+html[data-theme=dark] .form-message.ok{color:#9fdcb7}html[data-theme=dark] .form-message.err{color:#ffa39b}
+@media(max-width:1120px){.nav-link{padding:10px 10px}}
+
+@media(prefers-reduced-motion:reduce){.ios-toast,.ios-toast.out{transition:opacity .2s ease;transform:none}.ios-toast.out{opacity:0}}
+
+.tab-badge{display:inline-block;margin-left:8px;min-width:20px;padding:0 6px;border-radius:10px;background:#d9467f;color:#fff;font-size:12px;line-height:20px;text-align:center}
+.row.unread{border-color:#e6b8cc}html[data-theme=dark] .row.unread{border-color:#6a3a52}
+.sug-text{margin:8px 0 0;font-size:14px;line-height:1.7;white-space:pre-wrap;word-break:break-word}

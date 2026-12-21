@@ -39,3 +39,5 @@ Supabase setup files are in `supabase/`. Configure the project URL and anon/publ
 - Menu Promo dan Cek pesanan di navbar.
 - Admin bisa memotong harga pesanan (Rp atau persen), menggratiskan, dan membatalkan potongan; butuh `supabase/003_price_discount.sql`.
 - Header mengikuti tema: terang di mode terang, gelap di mode gelap, dengan varian logo masing-masing.
+- Menu **Saran** di navbar (`/saran/`) + tab Saran di admin (butuh `supabase/004_suggestions.sql`).
+- Animasi notifikasi gaya iOS: masuk dengan pegas, geser atau lempar ke atas untuk menutup, tarik ke bawah terasa berat lalu kembali, ketuk untuk membuka daftar, notifikasi baru menggantikan yang lama.
