@@ -34,6 +34,25 @@ function card(p) {
 }
 
 import("./track.js").then(m => m.track("view_promo"));
+supabase.rpc("public_events").then(({ data }) => {
+  if (!data?.length) return;
+  const ul = document.querySelector("#event-list");
+  ul.replaceChildren(...data.map(x => {
+    const li = document.createElement("li"); li.className = "promo-card";
+    const left = document.createElement("div");
+    const t = document.createElement("strong"); t.className = "promo-code"; t.textContent = x.title; left.append(t);
+    if (x.description) { const d = document.createElement("p"); d.textContent = x.description; left.append(d); }
+    const v = document.createElement("small"); v.textContent = "Berakhir " + new Date(x.ends_at).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" }); left.append(v);
+    li.append(left);
+    if (x.promo_code) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "button button-outline"; b.textContent = "Salin " + x.promo_code;
+      b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(x.promo_code); message.textContent = `Kode ${x.promo_code} disalin.`; } catch { message.textContent = `Kode: ${x.promo_code}`; } });
+      li.append(b);
+    }
+    return li;
+  }));
+  document.querySelector("#event").hidden = false;
+}).catch(() => {});
 try {
   const { data, error } = await supabase.rpc("public_promos");
   if (error) throw error;

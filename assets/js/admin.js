@@ -110,7 +110,7 @@ async function showMfaEnroll(factors) {
 }
 
 /* ---------- Dashboard ---------- */
-const TABS = [["ringkasan", "Ringkasan"], ["pesanan", "Pesanan"], ["promo", "Promo"], ["pengumuman", "Pengumuman"], ["saran", "Saran"], ["konten", "Konten"], ["pengaturan", "Pengaturan"], ["log", "Log"]];
+const TABS = [["ringkasan", "Ringkasan"], ["pesanan", "Pesanan"], ["promo", "Promo"], ["pengumuman", "Pengumuman"], ["saran", "Saran"], ["event", "Event"], ["konten", "Konten"], ["pengaturan", "Pengaturan"], ["log", "Log"]];
 let current = "ringkasan";
 
 function showDashboard(user) {
@@ -118,7 +118,7 @@ function showDashboard(user) {
   const tabs = el("div", { class: "tabs", role: "tablist" }, TABS.map(([id, label]) =>
     el("button", { type: "button", role: "tab", class: "tab" + (id === current ? " active" : ""), "aria-selected": String(id === current), onclick: () => { current = id; showDashboard(user); } }, label)));
   app.replaceChildren(el("div", { class: "admin-top" }, el("div", {}, el("div", { class: "section-kicker" }, "Admin"), el("h1", { class: "admin-title" }, "Panel pengelolaan")), el("span", { class: "chip" }, user.email)), tabs, body);
-  ({ ringkasan: viewSummary, pesanan: viewOrders, promo: viewPromos, pengumuman: viewAnnouncements, saran: viewSuggestions, konten: viewKonten, pengaturan: viewPengaturan, log: viewLog })[current](body);
+  ({ ringkasan: viewSummary, pesanan: viewOrders, promo: viewPromos, pengumuman: viewAnnouncements, saran: viewSuggestions, event: viewEvents, konten: viewKonten, pengaturan: viewPengaturan, log: viewLog })[current](body);
   // lencana jumlah saran yang belum dibaca
   supabase.from("suggestions").select("id", { count: "exact", head: true }).eq("is_read", false).then(({ count }) => {
     const tab = [...tabs.children].find(t => t.textContent.startsWith("Saran"));
@@ -524,4 +524,42 @@ async function viewLog(host) {
   if (error) { const d = el("div"); fail(d, error); return host.replaceChildren(d); }
   host.replaceChildren(el("p", { class: "page-note" }, "200 aktivitas terakhir pada pesanan."), ...(data.length ? data.map(x => el("article", { class: "row" }, el("div", { class: "row-main" },
     el("div", {}, el("strong", { class: "mono" }, x.order_code || "-"), el("span", {}, x.action)), el("div", { class: "row-meta" }, el("span", {}, x.actor), el("span", {}, when(x.at)), x.detail ? el("span", {}, x.detail) : null)))) : [el("p", { class: "promo-empty" }, "Belum ada aktivitas.")]));
+}
+
+/* ----- Event: kampanye berbatas waktu, tampil di badge navbar dan halaman Promo ----- */
+async function viewEvents(host) {
+  const msg = el("div", { "aria-live": "polite" }), list = el("div", { class: "row-list" });
+  const pad = n => String(n).padStart(2, "0"), local = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const title = input({ maxlength: "80", required: true, placeholder: "Contoh: Promo Tahun Baru" });
+  const desc = el("textarea", { class: "field-input", rows: "2", maxlength: "300", placeholder: "Penjelasan singkat (opsional)" });
+  const starts = input({ type: "datetime-local", required: true, value: local(new Date()) });
+  const ends = input({ type: "datetime-local", required: true, value: local(new Date(Date.now() + 7 * 864e5)) });
+  const promo = select({ "": "Tanpa kode promo" });
+  supabase.from("promo_codes").select("code").order("created_at", { ascending: false }).then(({ data }) => (data || []).forEach(p => promo.append(el("option", { value: p.code }, p.code))));
+  const load = async () => {
+    const { data, error } = await supabase.from("events").select("*").order("ends_at", { ascending: false }).limit(100);
+    if (error) return fail(msg, { message: "Tabel event belum ada. Jalankan 010_events.sql di SQL Editor." });
+    const now = Date.now();
+    list.replaceChildren(...(data.length ? data.map(x => {
+      const state = !x.active ? "Nonaktif" : new Date(x.ends_at) <= now ? "Berakhir" : new Date(x.starts_at) > now ? "Terjadwal" : "Berjalan";
+      return el("article", { class: "row" }, el("div", { class: "row-main" },
+        el("div", {}, el("strong", {}, x.title), el("span", { class: "chip" + (state === "Berjalan" ? " on" : "") }, state)),
+        x.description ? el("p", {}, x.description) : null,
+        el("div", { class: "row-meta" }, el("span", {}, when(x.starts_at) + " → " + when(x.ends_at)), x.promo_code ? el("span", {}, "Kode: " + x.promo_code) : null)),
+        el("div", { class: "row-actions" },
+          el("button", { class: "button button-outline btn-sm", type: "button", onclick: async () => { await supabase.from("events").update({ active: !x.active }).eq("id", x.id); load(); } }, x.active ? "Nonaktifkan" : "Aktifkan"),
+          el("button", { class: "button btn-sm btn-danger", type: "button", onclick: async () => { if (!confirm("Hapus event ini?")) return; await supabase.from("events").delete().eq("id", x.id); load(); } }, "Hapus")));
+    }) : [el("p", { class: "promo-empty" }, "Belum ada event.")]));
+  };
+  host.replaceChildren(msg, el("p", { class: "page-note" }, "Event yang sedang berjalan muncul sebagai badge \"Event\" di navbar dengan hitung mundur, dan di halaman Promo."),
+    el("form", { class: "panel form-grid", onsubmit: async e => {
+      e.preventDefault();
+      const s = new Date(starts.value), en = new Date(ends.value);
+      if (!(en > s)) return notice(msg, "Waktu selesai harus setelah waktu mulai.", "err");
+      const { error } = await supabase.from("events").insert({ title: title.value.trim(), description: desc.value.trim() || null, starts_at: s.toISOString(), ends_at: en.toISOString(), promo_code: promo.value || null });
+      if (error) return fail(msg, error);
+      title.value = ""; desc.value = ""; notice(msg, "Event dibuat."); load();
+    } }, field("Nama event", title), field("Kode promo terkait", promo), field("Mulai", starts), field("Selesai", ends), el("div", { class: "span-2" }, field("Deskripsi", desc)),
+      el("button", { class: "button button-primary btn-sm", type: "submit" }, "Buat event")), list);
+  load();
 }

@@ -299,3 +299,5 @@ body:has(.pill-nav.open) .toast-stack,body:has(.bell-panel:not([hidden])) .toast
 .wa-tpl{display:flex;flex-wrap:wrap;gap:8px}.kv{display:grid;grid-template-columns:1fr auto;gap:4px 16px;font-size:14px;margin:8px 0}.kv b{font-variant-numeric:tabular-nums}
 
 .captcha{min-height:0;margin:2px 0 12px}.captcha iframe{max-width:100%}
+
+.promo-heading{font-size:20px;margin:26px 0 12px}

@@ -133,7 +133,7 @@ if (form) {
     } catch { /* tanpa koneksi database: tetap bisa pesan lewat WhatsApp */ }
     if (widgetId !== null) { try { window.turnstile.reset(widgetId); } catch {} captchaToken = null; }
     button.disabled = false;
-    if (saved && !saved.ok) { message.textContent = saved.error; return; }
+    if (saved && !saved.ok) { message.textContent = saved.error + (saved.code ? ` (kode: ${saved.code})` : ""); return; }
 
     const text = [
       "Halo ZVX You Birthday, saya mau pesan.",

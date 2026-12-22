@@ -4,9 +4,9 @@ const slow = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() =>
 if (link) {
   try {
     const { supabase } = await slow(import("./supabase.js"), 8000);
-    const { data, error } = await slow(supabase.rpc("public_promos"), 8000);
-    if (error) throw error;
-    const events = (data || []).filter(p => p.valid_until || p.remaining != null);
+    const [promos, evs] = await Promise.all([slow(supabase.rpc("public_promos"), 8000), slow(supabase.rpc("public_events"), 8000).catch(() => ({ data: [] }))]);
+    if (promos.error && !evs.data?.length) throw promos.error;
+    const events = [...(promos.data || []).filter(p => p.valid_until || p.remaining != null), ...(evs.data || []).map(x => ({ valid_until: x.ends_at, title: x.title }))];
     if (events.length) {
       const ends = events.filter(p => p.valid_until).map(p => new Date(p.valid_until).getTime()).sort((a, b) => a - b);
       const small = link.querySelector("small");
@@ -19,7 +19,7 @@ if (link) {
           text = d ? `${d}h ${h}j` : h ? `${h}j ${m % 60}m` : `${Math.max(1, m)}m`;
         }
         small.textContent = text;
-        link.title = `${events.length} promo terbatas aktif`;
+        link.title = events[0].title || `${events.length} promo terbatas aktif`;
         link.hidden = false;
       };
       render();

@@ -10,9 +10,10 @@ const KEYS = ["p_buyer", "p_contact", "p_recipient", "p_service", "p_details", "
 
 // Kunci rahasia Supabase: nama lama, nama baru (JSON), atau secret buatan sendiri bernama SB_SECRET_KEY.
 function serviceKey(): string {
-  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SB_SECRET_KEY");
-  if (legacy) return legacy;
-  try { const m = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); return String(m.default ?? Object.values(m)[0] ?? ""); } catch { return ""; }
+  const own = Deno.env.get("SB_SECRET_KEY");
+  if (own) return own;
+  try { const m = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); const k = m.default ?? Object.values(m)[0]; if (k) return String(k); } catch { /* lanjut ke kunci lama */ }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 }
 
 Deno.serve(async (req) => {
@@ -34,6 +35,9 @@ Deno.serve(async (req) => {
   if (!key) return reply({ ok: false, error: "Server belum dikonfigurasi (kunci rahasia Supabase tidak ditemukan)." }, 500);
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, key, { auth: { persistSession: false } });
   const { data, error } = await sb.rpc("create_order", order);
-  if (error) return reply({ ok: false, error: "Belum bisa menyimpan pesanan. Coba lagi." }, 500);
+  if (error) {
+    console.error("create_order gagal:", error.code, error.message);   // lihat di Edge Functions > create-order > Logs
+    return reply({ ok: false, error: "Belum bisa menyimpan pesanan.", code: error.code || String(error.message).slice(0, 40) }, 500);
+  }
   return reply(data);
 });
