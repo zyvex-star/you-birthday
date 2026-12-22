@@ -3,6 +3,9 @@
 // Nomor WhatsApp bisnis dalam format internasional (tanpa + dan spasi).
 const WHATSAPP_NUMBER = "6285236936481";
 
+// Kunci publik Cloudflare Turnstile (aman ditaruh di sini). Kosongkan untuk mematikan captcha.
+const TURNSTILE_SITEKEY = "0x4AAAAAAG8ErYLVAfuZi8dq";
+
 const form = document.querySelector("#order-form");
 if (form) {
   const message = document.querySelector("#order-message");
@@ -15,7 +18,17 @@ if (form) {
   const slow = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
   const dialog = document.querySelector("#order-dialog");
   const track = name => import("./track.js").then(m => m.track(name)).catch(() => {});
-  let openedAt = 0;
+  let openedAt = 0, widgetId = null, captchaToken = null, turnstileScript = null;
+  // Captcha dimuat hanya saat formulir dibuka. Jika gagal dimuat, pesanan tetap bisa dikirim lewat WhatsApp.
+  const mountCaptcha = async () => {
+    if (!TURNSTILE_SITEKEY || widgetId !== null) return;
+    try {
+      turnstileScript ||= new Promise((ok, no) => { const t = document.createElement("script"); t.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; t.async = true; t.onload = ok; t.onerror = no; document.head.append(t); });
+      await slow(turnstileScript, 10000);
+      widgetId = window.turnstile.render("#captcha-box", { sitekey: TURNSTILE_SITEKEY, theme: "auto", language: "id",
+        callback: t => { captchaToken = t; }, "expired-callback": () => { captchaToken = null; }, "error-callback": () => { captchaToken = null; } });
+    } catch { turnstileScript = null; }
+  };
   const openOrder = (pkg, service) => {
     message.textContent = "";
     openedAt = Date.now(); track("open_order"); if (pkg) track("pick_" + pkg);
@@ -24,6 +37,7 @@ if (form) {
     estimate();
     dialog.showModal();
     import("./supabase.js").catch(() => {});   // siapkan koneksi selagi pengguna mengisi
+    mountCaptcha();
     form.elements.buyer.focus();
   };
   document.querySelectorAll("[data-open-order]").forEach(n => n.addEventListener("click", e => { e.preventDefault(); openOrder(n.dataset.package, n.dataset.service); }));
@@ -96,15 +110,28 @@ if (form) {
       return;
     }
 
+    if (TURNSTILE_SITEKEY && widgetId !== null && !captchaToken) { message.textContent = "Selesaikan verifikasi captcha dulu ya."; return; }
     const button = form.querySelector("button[type=submit]");
     button.disabled = true;
     message.textContent = "Menyimpan pesanan…";
     let saved = null;
+    const order = { p_buyer: buyer, p_contact: contact, p_recipient: recipient, p_service: form.elements.service.value, p_details: details, p_promo: promo || null, p_package: form.elements.package.value, p_consent: true, p_addons: estimate(), p_needed_by: form.elements.needed.value || null, p_hp: form.elements.website.value, p_elapsed: openedAt ? Date.now() - openedAt : null };
     try {
       const { supabase } = await slow(import("./supabase.js"), 10000);
-      const { data, error } = await slow(supabase.rpc("create_order", { p_buyer: buyer, p_contact: contact, p_recipient: recipient, p_service: form.elements.service.value, p_details: details, p_promo: promo || null, p_package: form.elements.package.value, p_consent: true, p_addons: estimate(), p_needed_by: form.elements.needed.value || null, p_hp: form.elements.website.value, p_elapsed: openedAt ? Date.now() - openedAt : null }), 10000);
-      if (!error) saved = data;
+      if (TURNSTILE_SITEKEY && widgetId !== null) {
+        // Jalur resmi: Edge Function memverifikasi captcha di server, baru menyimpan pesanan.
+        const res = await slow(supabase.functions.invoke("create-order", { body: { token: captchaToken, order } }), 15000);
+        let out = res.data;
+        if (res.error) { try { out = await res.error.context.json(); } catch { out = null; } }
+        if (out && typeof out.ok === "boolean") saved = out;
+      }
+      if (!saved) {
+        // Cadangan (hanya berhasil sebelum database dikunci): panggil langsung.
+        const { data, error } = await slow(supabase.rpc("create_order", order), 10000);
+        if (!error) saved = data;
+      }
     } catch { /* tanpa koneksi database: tetap bisa pesan lewat WhatsApp */ }
+    if (widgetId !== null) { try { window.turnstile.reset(widgetId); } catch {} captchaToken = null; }
     button.disabled = false;
     if (saved && !saved.ok) { message.textContent = saved.error; return; }
 

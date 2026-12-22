@@ -77,3 +77,12 @@ Jalankan `007_features.sql` sekali setelah 001-006. Isinya: add-on dan estimasi 
 Lalu di panel admin, tab **Pengaturan**: isi harga, cara pembayaran, dan (opsional) token bot serta chat ID Telegram. Notifikasi Telegram butuh ekstensi `pg_net` (Supabase: Database, Extensions). Tanpa token, pesanan tetap berjalan normal.
 
 Belum termasuk: CAPTCHA. Turnstile butuh secret key dan verifikasi di server (Edge Function). Sementara itu formulir dijaga batas percobaan, kolom jebakan bot, dan batas waktu isi minimal.
+
+## Captcha (Cloudflare Turnstile)
+
+1. Site key sudah terpasang di `assets/js/main.js` (`TURNSTILE_SITEKEY`). Kosongkan untuk mematikan captcha.
+2. Supabase > Edge Functions > Secrets: tambahkan `TURNSTILE_SECRET` (Secret Key dari Cloudflare, JANGAN ditaruh di file situs).
+3. Supabase > Edge Functions > Deploy a new function > Via Editor, nama `create-order`, tempel isi `functions/create-order/index.ts`. Di pengaturan fungsi, matikan **Verify JWT**.
+4. Jalankan `008_captcha_prepare.sql` di SQL Editor.
+5. Uji dari situs: kirim satu pesanan. Pastikan tercatat di panel admin.
+6. Jalankan `009_captcha_lock.sql`. Setelah ini pesanan hanya bisa lewat Edge Function, sehingga captcha tidak bisa dilewati.

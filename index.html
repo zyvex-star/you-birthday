@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://esm.sh; connect-src 'self' https://gwnwjrilxhimegaqmsse.supabase.co wss://gwnwjrilxhimegaqmsse.supabase.co https://esm.sh; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'self'; object-src 'none'; manifest-src 'self'; worker-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://esm.sh https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com https://gwnwjrilxhimegaqmsse.supabase.co wss://gwnwjrilxhimegaqmsse.supabase.co https://esm.sh; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-src https://challenges.cloudflare.com; img-src 'self' data:; base-uri 'none'; form-action 'self'; object-src 'none'; manifest-src 'self'; worker-src 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <script src="./assets/js/boot.js"></script>
   <meta name="theme-color" content="#15101a">
@@ -213,6 +213,7 @@
             <label class="field"><span class="field-label">Dibutuhkan tanggal (opsional)</span><input class="field-input" type="date" name="needed"></label>
             <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
             <p class="estimate">Estimasi harga: <strong id="estimate">Rp0</strong> <small>(belum termasuk kode promo, dikonfirmasi admin)</small></p>
+            <div id="captcha-box" class="captcha"></div>
             <label class="consent"><input type="checkbox" name="consent" required><span>Saya setuju dengan <a href="./syarat/" target="_blank" rel="noopener">Syarat &amp; Ketentuan</a> dan <a href="./privasi/" target="_blank" rel="noopener">Kebijakan Privasi</a>, termasuk penyimpanan data pesanan ini.</span></label>
             <p class="form-message" id="order-message" aria-live="polite"></p>
             <button class="button button-primary button-full" type="submit">Pesan sekarang <span aria-hidden="true">↗</span></button>
