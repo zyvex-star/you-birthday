@@ -87,6 +87,7 @@ for each row execute function public.announce_new_promo();
 -- ---------------------------------------------------------------------------
 -- Daftar promo publik untuk halaman Promo (hanya kolom aman)
 -- ---------------------------------------------------------------------------
+drop function if exists public.public_promos();
 create or replace function public.public_promos()
 returns table (code text, description text, discount_type text, discount_value integer, valid_until timestamptz)
 language sql

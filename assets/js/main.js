@@ -11,17 +11,54 @@ if (form) {
   const PROMO_PATTERN = /^[A-Z0-9_-]{3,32}$/;
 
   // Hapus karakter kontrol dan rapikan spasi supaya isi pesan tidak berantakan.
+  // Batas waktu supaya formulir tidak menggantung jika koneksi atau CDN lambat.
+  const slow = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
   const dialog = document.querySelector("#order-dialog");
+  const track = name => import("./track.js").then(m => m.track(name)).catch(() => {});
+  let openedAt = 0;
   const openOrder = (pkg, service) => {
     message.textContent = "";
+    openedAt = Date.now(); track("open_order"); if (pkg) track("pick_" + pkg);
     if (pkg) form.elements.package.value = pkg;
     if (service) form.elements.service.value = service;
+    estimate();
     dialog.showModal();
+    import("./supabase.js").catch(() => {});   // siapkan koneksi selagi pengguna mengisi
     form.elements.buyer.focus();
   };
   document.querySelectorAll("[data-open-order]").forEach(n => n.addEventListener("click", e => { e.preventDefault(); openOrder(n.dataset.package, n.dataset.service); }));
   document.querySelector("#order-close").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
+
+  // Harga dari database (admin bisa mengubahnya); nilai awal dipakai jika koneksi belum siap.
+  let cfg = { price_basic: 5000, price_interactive: 15000, price_custom: 25000, addon_music: 5000, addon_photos: 3000, addon_domain: 25000, addon_rush: 10000 };
+  const rp = n => "Rp" + Number(n).toLocaleString("id-ID");
+  const estimate = () => {
+    const picked = [...form.querySelectorAll("[name=addon]:checked")].map(x => x.value);
+    const total = (cfg["price_" + form.elements.package.value] || 0) + picked.reduce((t, a) => t + (cfg["addon_" + a] || 0), 0);
+    document.querySelector("#estimate").textContent = rp(total);
+    document.querySelectorAll("[data-addon]").forEach(b => { b.textContent = "+" + rp(cfg["addon_" + b.dataset.addon] || 0); });
+    return picked;
+  };
+  form.addEventListener("change", estimate);
+  estimate();
+  slow(import("./supabase.js"), 8000).then(({ supabase }) => slow(supabase.rpc("public_settings"), 8000)).then(r => { if (r.data) { cfg = r.data; estimate(); } }).catch(() => {});
+  track("view_home");
+  // Testimoni dan demo yang diatur admin
+  slow(import("./supabase.js"), 8000).then(async ({ supabase }) => {
+    const [t, d] = await Promise.all([supabase.rpc("public_testimonials"), supabase.rpc("public_demos")]);
+    if (t.data?.length) {
+      document.querySelector("#testi-grid").replaceChildren(...t.data.map(x => {
+        const card = document.createElement("figure"); card.className = "testi";
+        const stars = document.createElement("div"); stars.className = "stars"; stars.textContent = "★".repeat(x.rating) + "☆".repeat(5 - x.rating);
+        const q = document.createElement("blockquote"); q.textContent = x.body;
+        const n = document.createElement("figcaption"); n.textContent = x.name;
+        card.append(stars, q, n); return card;
+      }));
+      document.querySelector("#testimonials").hidden = false;
+    }
+    (d.data || []).forEach(x => { const a = document.querySelector(`[data-demo="${CSS.escape(x.theme)}"]`); if (a && /^https:\/\//.test(x.url)) { a.href = x.url; a.hidden = false; a.addEventListener("click", () => track("view_demo")); } });
+  }).catch(() => {});
 
   const clean = (value, multiline = false) => {
     const text = String(value).replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, " ");
@@ -64,8 +101,8 @@ if (form) {
     message.textContent = "Menyimpan pesanan…";
     let saved = null;
     try {
-      const { supabase } = await import("./supabase.js");
-      const { data, error } = await supabase.rpc("create_order", { p_buyer: buyer, p_contact: contact, p_recipient: recipient, p_service: form.elements.service.value, p_details: details, p_promo: promo || null, p_package: form.elements.package.value, p_consent: true });
+      const { supabase } = await slow(import("./supabase.js"), 10000);
+      const { data, error } = await slow(supabase.rpc("create_order", { p_buyer: buyer, p_contact: contact, p_recipient: recipient, p_service: form.elements.service.value, p_details: details, p_promo: promo || null, p_package: form.elements.package.value, p_consent: true, p_addons: estimate(), p_needed_by: form.elements.needed.value || null, p_hp: form.elements.website.value, p_elapsed: openedAt ? Date.now() - openedAt : null }), 10000);
       if (!error) saved = data;
     } catch { /* tanpa koneksi database: tetap bisa pesan lewat WhatsApp */ }
     button.disabled = false;
@@ -80,18 +117,20 @@ if (form) {
       `Paket: ${form.elements.package.selectedOptions[0].text}`,
       `Jenis pesanan: ${form.elements.service.selectedOptions[0].text}`,
       `Detail pesanan: ${details}`,
+      `Tambahan: ${estimate().join(", ") || "-"}`,
+      `Dibutuhkan tanggal: ${form.elements.needed.value || "-"}`,
       `Kode promo: ${promo || "Tidak pakai"}`
     ].join("\n");
     const link = document.createElement("a");
     link.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
     link.target = "_blank"; link.rel = "noopener"; link.className = "button button-outline"; link.textContent = "Kirim ke WhatsApp ↗";
-    message.replaceChildren(saved ? `Pesanan tersimpan. Nomor kamu: ${saved.order_code} (catat untuk cek status). ` : "Pesanan belum tersimpan online, kirim lewat WhatsApp. ", link);
-    if (saved) form.reset(), promoField.hidden = true;
+    message.replaceChildren(saved ? `Pesanan tersimpan. Nomor kamu: ${saved.order_code}, estimasi ${rp(saved.estimate)} (catat nomornya untuk cek status). ` : "Pesanan belum tersimpan online, kirim lewat WhatsApp. ", link);
+    if (saved) { track("submit_order"); form.reset(); promoField.hidden = true; estimate(); }
   });
 }
 
 const gift = document.querySelector("#gift-3d");
-if (gift && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+if (gift && (!window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("motion-on"))) {
   gift.addEventListener("pointermove", event => {
     const rect = gift.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width - .5;

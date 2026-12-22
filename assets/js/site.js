@@ -253,7 +253,7 @@ const splash = $("#splash");
 let onSplashDone = cb => cb();
 if (splash && !root.classList.contains("no-splash")) {
   // Progres menunggu halaman benar-benar selesai dimuat (event load), minimal tampil sebentar supaya tidak berkedip.
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches && !document.documentElement.classList.contains("motion-on");
   const minMs = reduced ? 300 : 1600, maxMs = 7000, t0 = performance.now();
   const bar = $("#splash .splash-bar i"), pct = $("#splash-pct"), status = $("#splash-status");
   let loaded = document.readyState === "complete", p = 0, finished = false;
@@ -284,3 +284,5 @@ if (stack && !sessionStorage.getItem("zvx-welcomed")) {
 }
 startAnnouncements();
 import("./effects.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register(new URL("../../sw.js", import.meta.url)).catch(() => {});
+import("./event-nav.js").catch(() => {});

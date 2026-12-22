@@ -65,3 +65,15 @@ Setelah itu logout dan login lagi supaya token memuat peran admin.
 ## Pesanan online (wajib)
 
 Jalankan `005_orders_live.sql` di SQL Editor. Ini mengaktifkan pencatatan pesanan dari beranda, Cek pesanan, dan kuota promo (tidak perlu Edge Function). Jalankan lagi jika `schema.sql` diulang.
+
+## Badge Event di navbar
+
+Jalankan `006_event.sql` (sekali, setelah 002). Badge "Event" tampil otomatis jika ada promo publik yang dibatasi waktu atau kuota, lengkap dengan hitung mundur, dan hilang sendiri saat promonya berakhir. Buat promo dengan "berlaku sampai" atau "kuota" di panel admin tab Promo.
+
+## Fitur lanjutan (007)
+
+Jalankan `007_features.sql` sekali setelah 001-006. Isinya: add-on dan estimasi harga yang dihitung di server, tanggal dibutuhkan, pembayaran, link hasil + QR, referral, testimoni, link demo, log aktivitas, statistik kunjungan, dan notifikasi Telegram.
+
+Lalu di panel admin, tab **Pengaturan**: isi harga, cara pembayaran, dan (opsional) token bot serta chat ID Telegram. Notifikasi Telegram butuh ekstensi `pg_net` (Supabase: Database, Extensions). Tanpa token, pesanan tetap berjalan normal.
+
+Belum termasuk: CAPTCHA. Turnstile butuh secret key dan verifikasi di server (Edge Function). Sementara itu formulir dijaga batas percobaan, kolom jebakan bot, dan batas waktu isi minimal.

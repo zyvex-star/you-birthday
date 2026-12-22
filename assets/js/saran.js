@@ -1,4 +1,5 @@
-import { supabase } from "./supabase.js";
+const slow = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
+import("./supabase.js").catch(() => {});
 
 const form = document.querySelector("#saran-form");
 const message = document.querySelector("#saran-message");
@@ -37,7 +38,11 @@ form.addEventListener("submit", async event => {
   const button = form.querySelector("button[type=submit]");
   button.disabled = true;
   // Tanpa .select(): pengunjung hanya boleh mengirim, tidak boleh membaca kembali.
-  const { error } = await supabase.from("suggestions").insert(payload);
+  let error = null;
+  try {
+    const { supabase } = await slow(import("./supabase.js"), 10000);
+    ({ error } = await slow(supabase.from("suggestions").insert(payload), 10000));
+  } catch (e) { error = e; }
   button.disabled = false;
   if (error) return say("Belum bisa terkirim. Coba lagi sebentar lagi.", "err");
 

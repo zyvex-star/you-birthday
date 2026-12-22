@@ -33,6 +33,7 @@ function card(p) {
   return li;
 }
 
+import("./track.js").then(m => m.track("view_promo"));
 try {
   const { data, error } = await supabase.rpc("public_promos");
   if (error) throw error;

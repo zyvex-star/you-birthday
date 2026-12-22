@@ -1,6 +1,6 @@
 // Efek interaktif: header pintar, tombol magnetik, kartu spotlight, kartu tilt.
 // Semua efek pointer hanya aktif di perangkat dengan mouse dan mati jika pengguna memilih "kurangi gerakan".
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches && !document.documentElement.classList.contains("motion-on");
 const finePointer = matchMedia("(hover: hover) and (pointer: fine)").matches;
 const isAdmin = location.pathname.includes("/admin");
 
@@ -21,15 +21,15 @@ if (header) {
   update();
 }
 
-if (!reduced && finePointer && !isAdmin) {
+if (!reduced && !isAdmin) {
   const spotSel = ".service-card,.price-card,.template-card,.promo-card,.digital-card";
   const tiltSel = ".service-card,.price-card,.template-card";
   const cards = [...document.querySelectorAll(spotSel)];
   cards.forEach(c => { c.classList.add("fx-spot"); if (c.matches(tiltSel)) c.classList.add("fx-tilt"); });
 
-  /* ---------- Spotlight + tilt ---------- */
+  /* ---------- Spotlight + tilt (mouse: mengikuti kursor; sentuh: saat ditekan) ---------- */
   cards.forEach(card => {
-    card.addEventListener("pointermove", e => {
+    const aim = e => {
       const r = card.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
       card.style.setProperty("--sx", x + "px");
@@ -38,12 +38,15 @@ if (!reduced && finePointer && !isAdmin) {
         card.style.setProperty("--ry", ((x / r.width - .5) * 8).toFixed(2) + "deg");
         card.style.setProperty("--rx", ((.5 - y / r.height) * 8).toFixed(2) + "deg");
       }
-    });
-    card.addEventListener("pointerleave", () => { card.style.removeProperty("--rx"); card.style.removeProperty("--ry"); });
+    };
+    const rest = () => { card.classList.remove("fx-press"); card.style.removeProperty("--rx"); card.style.removeProperty("--ry"); };
+    card.addEventListener("pointerdown", e => { if (e.pointerType !== "mouse") { card.classList.add("fx-press"); aim(e); } });
+    card.addEventListener("pointermove", e => { if (e.pointerType === "mouse" || card.classList.contains("fx-press")) aim(e); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(t => card.addEventListener(t, rest));
   });
 
   /* ---------- Tombol magnetik ---------- */
-  const magnets = [...document.querySelectorAll(".button,.nav-cta")].filter(b => !b.closest("dialog,form"));
+  const magnets = !finePointer ? [] : [...document.querySelectorAll(".button,.nav-cta")].filter(b => !b.closest("dialog,form"));
   let frame = 0, px = 0, py = 0;
   const pull = () => {
     frame = 0;
@@ -59,4 +62,16 @@ if (!reduced && finePointer && !isAdmin) {
   addEventListener("pointermove", e => { px = e.clientX; py = e.clientY; if (!frame) frame = requestAnimationFrame(pull); }, { passive: true });
   document.addEventListener("pointerleave", () => { px = py = -9999; pull(); });
   magnets.forEach(m => m.classList.add("fx-magnet"));
+}
+
+/* ---------- Tombol untuk menyalakan animasi jika perangkat meminta "kurangi gerakan" ---------- */
+const systemReduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const bottom = document.querySelector(".footer-bottom");
+if (bottom && systemReduced) {
+  const on = document.documentElement.classList.contains("motion-on");
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "motion-toggle";
+  btn.textContent = on ? "Animasi: aktif (ikuti pengaturan perangkat)" : "Animasi dimatikan oleh perangkatmu. Nyalakan di sini";
+  btn.addEventListener("click", () => { try { on ? localStorage.removeItem("zvx-motion") : localStorage.setItem("zvx-motion", "on"); } catch {} location.reload(); });
+  bottom.append(btn);
 }
