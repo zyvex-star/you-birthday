@@ -3,6 +3,8 @@
 alter table public.orders add column if not exists public_note text check (char_length(public_note) <= 300);
 alter table public.orders add column if not exists promo_counted boolean not null default false;
 
+alter table public.orders add column if not exists consent_at timestamptz;
+
 create table if not exists public.rate_hits (bucket text not null, at timestamptz not null default now());
 alter table public.rate_hits enable row level security;
 revoke all on public.rate_hits from anon, authenticated;
@@ -25,22 +27,25 @@ begin
   return true;
 end $$;
 
-create or replace function public.create_order(p_buyer text, p_contact text, p_recipient text, p_service text, p_details text, p_promo text default null)
+drop function if exists public.create_order(text,text,text,text,text,text);
+create or replace function public.create_order(p_buyer text, p_contact text, p_recipient text, p_service text, p_details text, p_promo text default null, p_package text default null, p_consent boolean default false)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_phone text := public.norm_phone(p_contact); v_promo text := nullif(upper(btrim(coalesce(p_promo,''))), ''); v_code text;
 begin
   if not public.rate_ok('order', 5, 40) then return '{"ok":false,"error":"Terlalu banyak pesanan. Coba lagi 10 menit lagi."}'; end if;
   if coalesce(char_length(btrim(p_buyer)),0) not between 1 and 60 or coalesce(char_length(btrim(p_recipient)),0) not between 1 and 60
      or coalesce(char_length(btrim(p_details)),0) not between 1 and 500
+     or coalesce(p_package,'') not in ('basic','interactive','custom')
      or coalesce(p_service,'') not in ('birthday-website','friendship-website','digital-gift','other') then
     return '{"ok":false,"error":"Lengkapi formulir dulu."}'; end if;
+  if p_consent is not true then return '{"ok":false,"error":"Setujui Syarat dan Kebijakan Privasi dulu."}'; end if;
   if char_length(v_phone) not between 10 and 15 then return '{"ok":false,"error":"Nomor WhatsApp tidak valid."}'; end if;
   if v_promo is not null and not exists (select 1 from public.promo_codes p where p.code = v_promo and p.active
       and (p.valid_from is null or p.valid_from <= now()) and (p.valid_until is null or p.valid_until > now())
       and (p.max_redemptions is null or p.redemption_count < p.max_redemptions)) then
     return '{"ok":false,"error":"Kode promo tidak berlaku atau sudah habis."}'; end if;
-  insert into public.orders (customer_name, customer_contact, service_type, order_notes, promo_code)
-  values (btrim(p_buyer), v_phone, p_service, 'Untuk: ' || btrim(p_recipient) || E'\n' || btrim(p_details), v_promo)
+  insert into public.orders (customer_name, customer_contact, service_type, package_name, consent_at, order_notes, promo_code)
+  values (btrim(p_buyer), v_phone, p_service, p_package, now(), 'Untuk: ' || btrim(p_recipient) || E'\n' || btrim(p_details), v_promo)
   returning order_code into v_code;
   return jsonb_build_object('ok', true, 'order_code', v_code);
 end $$;
@@ -79,5 +84,5 @@ drop trigger if exists orders_promo_sync on public.orders;
 create trigger orders_promo_sync before update or delete on public.orders for each row execute function public.orders_promo_sync();
 
 revoke execute on function public.norm_phone(text), public.rate_ok(text,int,int), public.orders_promo_sync(),
-  public.create_order(text,text,text,text,text,text), public.lookup_order(text,text) from public, anon, authenticated;
-grant execute on function public.create_order(text,text,text,text,text,text), public.lookup_order(text,text) to anon, authenticated;
+  public.create_order(text,text,text,text,text,text,text,boolean), public.lookup_order(text,text) from public, anon, authenticated;
+grant execute on function public.create_order(text,text,text,text,text,text,text,boolean), public.lookup_order(text,text) to anon, authenticated;

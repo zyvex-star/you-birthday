@@ -11,6 +11,18 @@ if (form) {
   const PROMO_PATTERN = /^[A-Z0-9_-]{3,32}$/;
 
   // Hapus karakter kontrol dan rapikan spasi supaya isi pesan tidak berantakan.
+  const dialog = document.querySelector("#order-dialog");
+  const openOrder = (pkg, service) => {
+    message.textContent = "";
+    if (pkg) form.elements.package.value = pkg;
+    if (service) form.elements.service.value = service;
+    dialog.showModal();
+    form.elements.buyer.focus();
+  };
+  document.querySelectorAll("[data-open-order]").forEach(n => n.addEventListener("click", e => { e.preventDefault(); openOrder(n.dataset.package, n.dataset.service); }));
+  document.querySelector("#order-close").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
+
   const clean = (value, multiline = false) => {
     const text = String(value).replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, " ");
     return (multiline ? text.replace(/[ \t]+/g, " ") : text.replace(/\s+/g, " ")).trim();
@@ -35,11 +47,12 @@ if (form) {
     const details = clean(form.elements.details.value, true);
     const promo = usePromo() ? clean(promoInput.value).toUpperCase() : "";
 
-    const missing = [["buyer", buyer, "nama kamu"], ["contact", contact, "nomor WhatsApp"], ["recipient", recipient, "penerima hadiah"], ["details", details, "detail pesanan"]].find(([, v]) => !v);
+    const missing = [["package", form.elements.package.value, "paket"], ["buyer", buyer, "nama kamu"], ["contact", contact, "nomor WhatsApp"], ["recipient", recipient, "penerima hadiah"], ["details", details, "detail pesanan"]].find(([, v]) => !v);
     if (missing) {
       form.elements[missing[0]].classList.add("invalid"); form.elements[missing[0]].focus();
       message.textContent = `Isi ${missing[2]} dulu ya.`; return;
     }
+    if (!form.elements.consent.checked) { form.elements.consent.focus(); message.textContent = "Centang persetujuan Syarat & Privasi dulu ya."; return; }
     if (usePromo() && !PROMO_PATTERN.test(promo)) {
       promoInput.classList.add("invalid"); promoInput.focus();
       message.textContent = "Kode promo hanya boleh berisi huruf, angka, tanda hubung, dan garis bawah (3–32 karakter). Pilih Tidak jika tidak punya kode.";
@@ -52,7 +65,7 @@ if (form) {
     let saved = null;
     try {
       const { supabase } = await import("./supabase.js");
-      const { data, error } = await supabase.rpc("create_order", { p_buyer: buyer, p_contact: contact, p_recipient: recipient, p_service: form.elements.service.value, p_details: details, p_promo: promo || null });
+      const { data, error } = await supabase.rpc("create_order", { p_buyer: buyer, p_contact: contact, p_recipient: recipient, p_service: form.elements.service.value, p_details: details, p_promo: promo || null, p_package: form.elements.package.value, p_consent: true });
       if (!error) saved = data;
     } catch { /* tanpa koneksi database: tetap bisa pesan lewat WhatsApp */ }
     button.disabled = false;
@@ -64,6 +77,7 @@ if (form) {
       ...(saved ? [`Nomor pesanan: ${saved.order_code}`] : []),
       `Nama pemesan: ${buyer}`,
       `Untuk: ${recipient}`,
+      `Paket: ${form.elements.package.selectedOptions[0].text}`,
       `Jenis pesanan: ${form.elements.service.selectedOptions[0].text}`,
       `Detail pesanan: ${details}`,
       `Kode promo: ${promo || "Tidak pakai"}`

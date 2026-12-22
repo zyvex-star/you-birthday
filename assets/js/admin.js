@@ -181,7 +181,7 @@ async function viewOrders(host) {
     return el("article", { class: "row" },
       el("div", { class: "row-main" },
         el("div", {}, el("strong", { class: "mono" }, r.order_code), el("span", {}, r.customer_name)),
-        el("div", { class: "row-meta" }, el("span", {}, SERVICE[r.service_type]), (r._priceEl = el("span", { class: r.total_amount === 0 ? "chip on" : "" }, priceLabel(r))), el("span", {}, when(r.created_at)))),
+        el("div", { class: "row-meta" }, el("span", {}, SERVICE[r.service_type] + (r.package_name ? " · " + r.package_name : "")), (r._priceEl = el("span", { class: r.total_amount === 0 ? "chip on" : "" }, priceLabel(r))), el("span", {}, when(r.created_at)))),
       el("div", { class: "row-actions" }, st, wa, toggle), detail);
   }
 
@@ -197,7 +197,7 @@ async function viewOrders(host) {
 
   q.addEventListener("input", draw); filter.addEventListener("change", draw);
   const csvBtn = el("button", { class: "button button-outline btn-sm", type: "button", onclick: () => {
-    const cols = ["order_code", "created_at", "customer_name", "customer_contact", "service_type", "status", "total_amount", "promo_code", "order_notes"];
+    const cols = ["order_code", "created_at", "customer_name", "customer_contact", "service_type", "package_name", "status", "total_amount", "promo_code", "order_notes"];
     // awalan ' supaya isian pelanggan tidak dijalankan sebagai rumus di Excel
     const cell = v => { let t = String(v ?? ""); if (/^\s*[=+\-@]|^[\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
     const url = URL.createObjectURL(new Blob(["\ufeff" + [cols.join(","), ...rows.map(r => cols.map(c => cell(r[c])).join(","))].join("\r\n")], { type: "text/csv" }));

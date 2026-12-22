@@ -250,11 +250,37 @@ async function startAnnouncements() {
 
 /* ---------- Mulai ---------- */
 const splash = $("#splash");
-const splashMs = splash && !root.classList.contains("no-splash") ? (matchMedia("(prefers-reduced-motion: reduce)").matches ? 400 : 1900) : 0;
-if (splash) setTimeout(() => splash.remove(), splashMs + 100);
+let onSplashDone = cb => cb();
+if (splash && !root.classList.contains("no-splash")) {
+  // Progres menunggu halaman benar-benar selesai dimuat (event load), minimal tampil sebentar supaya tidak berkedip.
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const minMs = reduced ? 300 : 1600, maxMs = 7000, t0 = performance.now();
+  const bar = $("#splash .splash-bar i"), pct = $("#splash-pct"), status = $("#splash-status");
+  let loaded = document.readyState === "complete", p = 0, finished = false;
+  const waiting = [];
+  onSplashDone = cb => finished ? cb() : waiting.push(cb);
+  addEventListener("load", () => { loaded = true; });
+  const tick = now => {
+    const spent = now - t0;
+    const target = (loaded && spent >= minMs) || spent >= maxMs ? 100 : Math.min(88, (spent / minMs) * 88);
+    p += (target - p) * 0.12;
+    if (target === 100 && p > 99.4) p = 100;
+    const shown = Math.floor(p);
+    bar.style.setProperty("--p", p.toFixed(1));
+    pct.textContent = shown + "%";
+    status.textContent = shown >= 100 ? "Siap! 🎉" : shown >= 70 ? "Hampir siap…" : shown >= 35 ? "Merangkai ucapan…" : "Menyiapkan kejutan…";
+    if (p < 100) return requestAnimationFrame(tick);
+    setTimeout(() => {
+      splash.classList.add("is-done");
+      setTimeout(() => { splash.remove(); finished = true; waiting.forEach(cb => cb()); }, 550);
+    }, 250);
+  };
+  requestAnimationFrame(tick);
+}
 updateBadge();
 if (stack && !sessionStorage.getItem("zvx-welcomed")) {
   try { sessionStorage.setItem("zvx-welcomed", "1"); } catch {}
-  setTimeout(() => toast(greeting()), splashMs + 500);
+  onSplashDone(() => setTimeout(() => toast(greeting()), 500));
 }
 startAnnouncements();
+import("./effects.js").catch(() => {});
