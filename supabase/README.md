@@ -86,3 +86,13 @@ Belum termasuk: CAPTCHA. Turnstile butuh secret key dan verifikasi di server (Ed
 4. Jalankan `008_captcha_prepare.sql` di SQL Editor.
 5. Uji dari situs: kirim satu pesanan. Pastikan tercatat di panel admin.
 6. Jalankan `009_captcha_lock.sql`. Setelah ini pesanan hanya bisa lewat Edge Function, sehingga captcha tidak bisa dilewati.
+
+## Saluran pesan: Telegram dan Instagram (011)
+
+1. Jalankan `011_channels.sql`.
+2. Buat fungsi `telegram-webhook` (Edge Functions, Via Editor) dari `functions/telegram-webhook/index.ts`, matikan **Verify JWT**. Tambah secret `TELEGRAM_WEBHOOK_SECRET` (teks acak panjang, huruf/angka/_/-).
+3. Daftarkan webhook, buka di browser (ganti TOKEN, URLFUNGSI, RAHASIA):
+   `https://api.telegram.org/botTOKEN/setWebhook?url=URLFUNGSI&secret_token=RAHASIA`
+4. Admin, tab Pengaturan: isi username bot Telegram dan akun Instagram. Tombolnya muncul sendiri setelah pesanan terkirim.
+
+Telegram: pelanggan menekan tombol, bot menyambungkan chat ke pesanan, lalu status pesanan dikirim otomatis. Instagram hanya membuka DM akun resmi (isi pesan otomatis tersalin); balasan dikelola manual di aplikasi Instagram.

@@ -305,7 +305,7 @@ async function fillDetail(host, r, reload) {
   const pay = select({ unpaid: "Belum bayar", proof_sent: "Pelanggan klik sudah bayar", paid: "Lunas" }, { "aria-label": "Status pembayaran" }); pay.value = r.payment_status || "unpaid";
   const result = input({ type: "url", value: r.result_url || "", maxlength: "300", placeholder: "https://… (link website jadi)" });
   const needed = input({ type: "date", value: r.needed_by || "" });
-  const info = el("small", {}, `Add-on: ${(r.addons || []).join(", ") || "-"} · Estimasi awal: ${r.estimate_amount == null ? "-" : rupiah(r.estimate_amount)} · Kode referral: ${r.referral_code || "-"}`);
+  const info = el("small", {}, `Add-on: ${(r.addons || []).join(", ") || "-"} · Estimasi awal: ${r.estimate_amount == null ? "-" : rupiah(r.estimate_amount)} · Kode referral: ${r.referral_code || "-"} · Telegram: ${r.telegram_chat_id ? "tersambung" + (r.telegram_user ? " (@" + r.telegram_user + ")" : "") : "belum"}`);
   supabase.from("orders").select("id", { count: "exact", head: true }).eq("referred_by", r.id).then(({ count }) => { if (count) info.textContent += ` (dipakai ${count} teman)`; });
   const waBox = el("div", { class: "wa-tpl" });
   const digits = String(r.customer_contact || "").replace(/\D/g, "").replace(/^0/, "62");
@@ -502,16 +502,23 @@ async function viewPengaturan(host) {
   const payInfo = el("textarea", { class: "field-input", rows: "4", maxlength: "600", placeholder: "Contoh: QRIS / DANA 08xx a.n. ... Kirim bukti ke WhatsApp admin." }, cfg.payment_info || "");
   const tgTok = input({ type: "password", autocomplete: "off", value: cfg.telegram_token || "", placeholder: "Token bot dari @BotFather" }), tgChat = input({ value: cfg.telegram_chat || "", placeholder: "Chat ID" });
   const tpl = el("textarea", { class: "field-input", rows: "6", maxlength: "3000", placeholder: "Kosongkan untuk memakai template bawaan" }, cfg.wa_templates || "");
+  const chWa = input({ value: cfg.whatsapp || "", placeholder: "62812xxxxxxx" }), chBot = input({ value: cfg.telegram_bot || "", placeholder: "nama_bot (tanpa @)" }), chIg = input({ value: cfg.instagram_user || "", placeholder: "akun_instagram (tanpa @)" });
   host.replaceChildren(msg, el("form", { class: "panel form-grid", onsubmit: async e => {
     e.preventDefault();
+    const wa = chWa.value.trim().replace(/\D/g, "").replace(/^0/, "62"), bot = chBot.value.trim().replace(/^@/, ""), ig = chIg.value.trim().replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//, "").replace(/\/.*$/, "");
+    if (wa && !/^62\d{8,13}$/.test(wa)) return notice(msg, "Nomor WhatsApp harus berformat 62812xxxxxxx.", "err");
+    if (bot && !/^[A-Za-z0-9_]{5,32}$/.test(bot)) return notice(msg, "Username bot Telegram tidak valid (tanpa @, 5–32 huruf/angka/_).", "err");
+    if (ig && !/^[A-Za-z0-9_.]{1,30}$/.test(ig)) return notice(msg, "Username Instagram tidak valid.", "err");
     if (tpl.value.trim()) { try { const t = JSON.parse(tpl.value); if (!Array.isArray(t) || t.some(x => !x?.label || !x?.text)) throw 0; } catch { return notice(msg, 'Template WhatsApp harus berformat JSON: [{"label":"...","text":"... {nama} {kode} {total}"}]', "err"); } }
     const rows = [...NUM.map(([k]) => ({ key: k, value: String(Math.max(0, Math.round(Number(num[k].value) || 0))) })),
+      { key: "whatsapp", value: wa }, { key: "telegram_bot", value: bot }, { key: "instagram_user", value: ig },
       { key: "payment_info", value: payInfo.value.trim() }, { key: "telegram_token", value: tgTok.value.trim() }, { key: "telegram_chat", value: tgChat.value.trim() }, { key: "wa_templates", value: tpl.value.trim() }];
     const { error } = await supabase.from("settings").upsert(rows);
     if (error) return fail(msg, error);
     await getSettings(true); notice(msg, "Pengaturan disimpan.");
   } },
     ...NUM.map(([k, label]) => field(label, num[k])),
+    field("Nomor WhatsApp toko", chWa, "Tombol WhatsApp setelah pesan."), field("Username bot Telegram", chBot, "Tombol Lanjut di Telegram (butuh fungsi telegram-webhook)."), field("Username Instagram resmi", chIg, "Tombol Kirim lewat Instagram (DM)."),
     el("div", { class: "span-2" }, field("Cara pembayaran (tampil di Cek pesanan)", payInfo)),
     field("Telegram bot token", tgTok, "Aktifkan ekstensi pg_net di Supabase (Database → Extensions)."), field("Telegram chat ID", tgChat, "Notifikasi pesanan baru dikirim ke sini."),
     el("div", { class: "span-2" }, field("Template balasan WhatsApp (JSON)", tpl, "Placeholder: {nama} {kode} {total}")),

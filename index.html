@@ -187,12 +187,24 @@
   </main>
 
   <footer class="site-footer">
-    <div class="section-wrap footer-main"><a class="brand footer-brand" href="#home" aria-label="ZVX You Birthday, beranda"><img src="./assets/img/logo-lockup.png" alt="ZVX You Birthday" width="150" height="44"></a><p>Make their day unforgettable.<br><small>A little gift can mean a lot.</small></p><div class="footer-links"><a href="#services">Services</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a href="./promo/">Promo</a><a href="./orders/">Order status</a><a href="./syarat/">Syarat</a><a href="./privasi/">Privasi</a></div></div>
-    <div class="section-wrap footer-bottom"><span>© <span id="year"></span> ZVX You Birthday</span><span>Made with care by Zyvex Dev</span><a href="./admin/">Admin ↗</a></div>
+    <div class="section-wrap footer-grid">
+      <div class="footer-about">
+        <a class="brand footer-brand" href="#home" aria-label="ZVX You Birthday, beranda"><img src="./assets/img/logo-lockup.png" alt="ZVX You Birthday" width="150" height="44"></a>
+        <p>Make their day unforgettable.</p>
+        <small>Website ulang tahun dan hadiah digital custom, ramah di kantong.</small>
+        <div class="footer-social" aria-label="Hubungi kami"><a class="social" data-social="whatsapp" href="#" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" hidden><img src="./assets/img/brand/whatsapp.svg" alt="" width="38" height="38"></a><a class="social" data-social="telegram" href="#" target="_blank" rel="noopener noreferrer" aria-label="Bot Telegram" hidden><img src="./assets/img/brand/telegram.svg" alt="" width="38" height="38"></a><a class="social" data-social="instagram" href="#" target="_blank" rel="noopener noreferrer" aria-label="Instagram" hidden><img src="./assets/img/brand/instagram.svg" alt="" width="38" height="38"></a></div>
+      </div>
+      <nav class="footer-col" aria-label="Jelajahi"><h4>Jelajahi</h4><a href="#services">Layanan</a><a href="#templates">Template</a><a href="#pricing">Harga</a><a href="#faq">FAQ</a></nav>
+      <nav class="footer-col" aria-label="Bantuan"><h4>Bantuan</h4><a href="./orders/">Cek pesanan</a><a href="./promo/">Promo &amp; Event</a><a href="./saran/">Kirim saran</a></nav>
+      <nav class="footer-col" aria-label="Legal"><h4>Legal</h4><a href="./syarat/">Syarat &amp; Ketentuan</a><a href="./privasi/">Kebijakan Privasi</a></nav>
+    </div>
+    <div class="section-wrap footer-bottom"><span>© <span id="year"></span> ZVX You Birthday</span><span>Dibuat dengan sepenuh hati oleh Zyvex Dev</span><a href="./admin/">Admin ↗</a></div>
   </footer>
   <dialog class="order-dialog" id="order-dialog" aria-labelledby="order-title">
     <div class="dialog-head"><div><h3 id="order-title">Isi pesananmu</h3><p>Setelah dikirim, kamu mendapat nomor pesanan.</p></div><button class="dialog-close" id="order-close" type="button" aria-label="Tutup formulir">×</button></div>
-    <form class="order-form" id="order-form" novalidate>
+    <div class="channel-step" id="channel-step"><button type="button" class="channel" data-channel="whatsapp"><img src="./assets/img/brand/whatsapp.svg" alt="" width="46" height="46"><span><strong>WhatsApp</strong><small>Chat langsung dengan admin</small></span></button><button type="button" class="channel" data-channel="telegram"><img src="./assets/img/brand/telegram.svg" alt="" width="46" height="46"><span><strong>Bot Telegram</strong><small>Status pesanan dikirim otomatis</small></span></button><button type="button" class="channel" data-channel="instagram"><img src="./assets/img/brand/instagram.svg" alt="" width="46" height="46"><span><strong>Instagram</strong><small>DM ke akun resmi kami</small></span></button></div>
+    <form class="order-form" hidden id="order-form" novalidate>
+            <div class="channel-chip"><span>Pesan lewat <b id="channel-label">WhatsApp</b></span><button type="button" id="channel-change">Ganti</button></div>
             <label class="field"><span class="field-label">Nama kamu</span><input class="field-input" name="buyer" required maxlength="60" autocomplete="name" placeholder="Siapa yang memesan?"></label>
             <label class="field"><span class="field-label">Nomor WhatsApp kamu</span><input class="field-input" name="contact" type="tel" required maxlength="20" autocomplete="tel" placeholder="08xxxxxxxxxx"></label>
             <label class="field"><span class="field-label">Pesanan ini untuk siapa</span><input class="field-input" name="recipient" required maxlength="60" placeholder="Nama penerima hadiah"></label>

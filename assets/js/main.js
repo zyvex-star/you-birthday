@@ -29,8 +29,28 @@ if (form) {
         callback: t => { captchaToken = t; }, "expired-callback": () => { captchaToken = null; }, "error-callback": () => { captchaToken = null; } });
     } catch { turnstileScript = null; }
   };
+  // Langkah 1: pilih saluran. Langkah 2: isi formulir.
+  let channel = "whatsapp";
+  const stepEl = document.querySelector("#channel-step"), titleEl = document.querySelector("#order-title"), subEl = titleEl.nextElementSibling;
+  const CHANNEL_NAME = { whatsapp: "WhatsApp", telegram: "Bot Telegram", instagram: "Instagram" };
+  const CHANNEL_DESC = { whatsapp: "Chat langsung dengan admin", telegram: "Status pesanan dikirim otomatis", instagram: "DM ke akun resmi kami" };
+  const showStep = s => {
+    stepEl.hidden = s !== "channel"; form.hidden = s !== "form";
+    titleEl.textContent = s === "channel" ? "Pesan lewat mana?" : "Isi pesananmu";
+    subEl.textContent = s === "channel" ? "Pilih saluran yang paling nyaman. Pesananmu tetap tercatat di sistem." : "Setelah dikirim, kamu mendapat nomor pesanan.";
+  };
+  const refreshChannels = () => document.querySelectorAll(".channel").forEach(b => {
+    const c = b.dataset.channel, on = c === "whatsapp" || (c === "telegram" && cfg.telegram_bot) || (c === "instagram" && cfg.instagram_user);
+    b.disabled = !on; b.querySelector("small").textContent = on ? CHANNEL_DESC[c] : "Belum tersedia";
+  });
+  document.querySelectorAll(".channel").forEach(b => b.addEventListener("click", () => {
+    channel = b.dataset.channel; document.querySelector("#channel-label").textContent = CHANNEL_NAME[channel];
+    showStep("form"); form.elements.buyer.focus();
+  }));
+  document.querySelector("#channel-change").addEventListener("click", () => showStep("channel"));
   const openOrder = (pkg, service) => {
     message.textContent = "";
+    refreshChannels(); showStep("channel");
     openedAt = Date.now(); track("open_order"); if (pkg) track("pick_" + pkg);
     if (pkg) form.elements.package.value = pkg;
     if (service) form.elements.service.value = service;
@@ -38,7 +58,7 @@ if (form) {
     dialog.showModal();
     import("./supabase.js").catch(() => {});   // siapkan koneksi selagi pengguna mengisi
     mountCaptcha();
-    form.elements.buyer.focus();
+    stepEl.querySelector(".channel:not(:disabled)")?.focus();
   };
   document.querySelectorAll("[data-open-order]").forEach(n => n.addEventListener("click", e => { e.preventDefault(); openOrder(n.dataset.package, n.dataset.service); }));
   document.querySelector("#order-close").addEventListener("click", () => dialog.close());
@@ -56,7 +76,7 @@ if (form) {
   };
   form.addEventListener("change", estimate);
   estimate();
-  slow(import("./supabase.js"), 8000).then(({ supabase }) => slow(supabase.rpc("public_settings"), 8000)).then(r => { if (r.data) { cfg = r.data; estimate(); } }).catch(() => {});
+  slow(import("./supabase.js"), 8000).then(({ supabase }) => slow(supabase.rpc("public_settings"), 8000)).then(r => { if (r.data) { cfg = r.data; estimate(); refreshChannels(); footerSocial(); } }).catch(() => {});
   track("view_home");
   // Testimoni dan demo yang diatur admin
   slow(import("./supabase.js"), 8000).then(async ({ supabase }) => {
@@ -73,6 +93,14 @@ if (form) {
     }
     (d.data || []).forEach(x => { const a = document.querySelector(`[data-demo="${CSS.escape(x.theme)}"]`); if (a && /^https:\/\//.test(x.url)) { a.href = x.url; a.hidden = false; a.addEventListener("click", () => track("view_demo")); } });
   }).catch(() => {});
+
+  // Ikon sosial di footer: hanya yang sudah diatur admin
+  const footerSocial = () => {
+    const wa = cfg.whatsapp && /^62\d{8,13}$/.test(cfg.whatsapp) ? cfg.whatsapp : WHATSAPP_NUMBER;
+    const url = { whatsapp: `https://wa.me/${wa}`, telegram: cfg.telegram_bot && `https://t.me/${cfg.telegram_bot}`, instagram: cfg.instagram_user && `https://instagram.com/${cfg.instagram_user}` };
+    document.querySelectorAll("[data-social]").forEach(a => { const u = url[a.dataset.social]; a.hidden = !u; if (u) a.href = u; });
+  };
+  footerSocial();
 
   const clean = (value, multiline = false) => {
     const text = String(value).replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, " ");
@@ -148,10 +176,24 @@ if (form) {
       `Dibutuhkan tanggal: ${form.elements.needed.value || "-"}`,
       `Kode promo: ${promo || "Tidak pakai"}`
     ].join("\n");
-    const link = document.createElement("a");
-    link.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
-    link.target = "_blank"; link.rel = "noopener"; link.className = "button button-outline"; link.textContent = "Kirim ke WhatsApp ↗";
-    message.replaceChildren(saved ? `Pesanan tersimpan. Nomor kamu: ${saved.order_code}, estimasi ${rp(saved.estimate)} (catat nomornya untuk cek status). ` : "Pesanan belum tersimpan online, kirim lewat WhatsApp. ", link);
+    const wa = cfg.whatsapp && /^62\d{8,13}$/.test(cfg.whatsapp) ? cfg.whatsapp : WHATSAPP_NUMBER;
+    const mk = (c, href, label, onclick) => {
+      const a = document.createElement("a"); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.className = "button button-outline channel-link";
+      const i = document.createElement("img"); i.src = `./assets/img/brand/${c}.svg`; i.alt = ""; i.width = i.height = 22; a.append(i, label);
+      if (onclick) a.addEventListener("click", onclick); return a;
+    };
+    const defs = {
+      whatsapp: () => mk("whatsapp", `https://wa.me/${wa}?text=${encodeURIComponent(text)}`, "Kirim ke WhatsApp ↗"),
+      telegram: () => saved && cfg.telegram_bot ? mk("telegram", `https://t.me/${cfg.telegram_bot}?start=${encodeURIComponent(saved.order_code)}`, "Lanjut di Telegram ↗") : null,
+      instagram: () => cfg.instagram_user ? mk("instagram", `https://ig.me/m/${cfg.instagram_user}`, "Kirim lewat Instagram ↗", () => { navigator.clipboard?.writeText(text).catch(() => {}); }) : null
+    };
+    // saluran pilihan tampil pertama dan menonjol
+    const links = [channel, ...Object.keys(defs).filter(c => c !== channel)].map(c => defs[c]()).filter(Boolean);
+    links[0]?.classList.replace("button-outline", "button-primary");
+    const hint = document.createElement("small");
+    hint.textContent = (channel === "instagram" && cfg.instagram_user ? "Isi pesan otomatis tersalin saat tombol Instagram ditekan: tempel di DM. " : "") + (saved && cfg.telegram_bot ? "Lewat Telegram, status pesanan dikirim otomatis." : "");
+    message.replaceChildren(saved ? `Pesanan tersimpan. Nomor kamu: ${saved.order_code}, estimasi ${rp(saved.estimate)} (catat nomornya untuk cek status). ` : "Pesanan belum tersimpan online, kirim lewat salah satu pilihan ini. ", ...links, hint);
+    message.scrollIntoView({ block: "center", behavior: "smooth" });
     if (saved) { track("submit_order"); form.reset(); promoField.hidden = true; estimate(); }
   });
 }
