@@ -1,5 +1,10 @@
 -- 007: add-on, tenggat, pembayaran, link hasil, referral, testimoni, demo, log aktivitas,
 -- statistik kunjungan, dan notifikasi Telegram. Jalankan setelah 001-006. Aman diulang.
+-- Kolom dari 005 (diulang di sini supaya 007 tidak bergantung pada versi 005 yang pernah dijalankan)
+alter table public.orders
+  add column if not exists consent_at timestamptz,
+  add column if not exists public_note text check (public_note is null or char_length(public_note) <= 300),
+  add column if not exists promo_counted boolean not null default false;
 alter table public.orders
   add column if not exists addons text[] not null default '{}',
   add column if not exists needed_by date,
