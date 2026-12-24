@@ -34,6 +34,20 @@ if (form) {
   const stepEl = document.querySelector("#channel-step"), titleEl = document.querySelector("#order-title"), subEl = titleEl.nextElementSibling;
   const CHANNEL_NAME = { whatsapp: "WhatsApp", telegram: "Bot Telegram", instagram: "Instagram" };
   const CHANNEL_DESC = { whatsapp: "Chat langsung dengan admin", telegram: "Status pesanan dikirim otomatis", instagram: "DM ke akun resmi kami" };
+  // Isian kontak menyesuaikan saluran: nomor WhatsApp, username Telegram, atau username Instagram.
+  const CHANNEL_FIELD = {
+    whatsapp: { label: "Nomor WhatsApp kamu", short: "nomor WhatsApp", type: "tel", mode: "tel", ph: "08xxxxxxxxxx", max: 20, ac: "tel", hint: "Admin menghubungi lewat nomor ini. Nomor ini juga dipakai untuk Cek pesanan." },
+    telegram: { label: "Username Telegram kamu", short: "username Telegram", type: "text", mode: "text", ph: "@usernamekamu", max: 33, ac: "off", hint: "Wajib punya username (Telegram: Pengaturan, Username). Setelah kirim, tekan Lanjut di Telegram agar status pesanan dikirim bot otomatis." },
+    instagram: { label: "Username Instagram kamu", short: "username Instagram", type: "text", mode: "text", ph: "@usernamekamu", max: 31, ac: "off", hint: "Admin membalas lewat DM Instagram. Username ini juga dipakai untuk Cek pesanan." }
+  };
+  let fieldChannel = null;
+  const applyChannelField = () => {
+    const f = CHANNEL_FIELD[channel], input = form.elements.contact;
+    if (fieldChannel !== channel) { input.value = ""; fieldChannel = channel; }
+    document.querySelector("#contact-label").textContent = f.label;
+    document.querySelector("#contact-hint").textContent = f.hint;
+    input.type = f.type; input.inputMode = f.mode; input.placeholder = f.ph; input.maxLength = f.max; input.autocomplete = f.ac;
+  };
   const showStep = s => {
     stepEl.hidden = s !== "channel"; form.hidden = s !== "form";
     titleEl.textContent = s === "channel" ? "Pesan lewat mana?" : "Isi pesananmu";
@@ -45,7 +59,7 @@ if (form) {
   });
   document.querySelectorAll(".channel").forEach(b => b.addEventListener("click", () => {
     channel = b.dataset.channel; document.querySelector("#channel-label").textContent = CHANNEL_NAME[channel];
-    showStep("form"); form.elements.buyer.focus();
+    applyChannelField(); showStep("form"); form.elements.buyer.focus();
   }));
   document.querySelector("#channel-change").addEventListener("click", () => showStep("channel"));
   const openOrder = (pkg, service) => {
@@ -121,12 +135,15 @@ if (form) {
     form.querySelectorAll(".invalid").forEach(n => n.classList.remove("invalid"));
 
     const buyer = clean(form.elements.buyer.value);
-    const contact = clean(form.elements.contact.value);
+    let contact = clean(form.elements.contact.value);
+    if (channel !== "whatsapp") contact = contact.replace(/^https?:\/\/(www\.)?(t\.me|instagram\.com)\//i, "").replace(/[/?].*$/, "").replace(/^@/, "");
     const recipient = clean(form.elements.recipient.value);
     const details = clean(form.elements.details.value, true);
     const promo = usePromo() ? clean(promoInput.value).toUpperCase() : "";
 
-    const missing = [["package", form.elements.package.value, "paket"], ["buyer", buyer, "nama kamu"], ["contact", contact, "nomor WhatsApp"], ["recipient", recipient, "penerima hadiah"], ["details", details, "detail pesanan"]].find(([, v]) => !v);
+    if (channel === "telegram" && contact && !/^[A-Za-z0-9_]{5,32}$/.test(contact)) { message.textContent = "Username Telegram tidak valid (5 sampai 32 huruf, angka, atau garis bawah)."; return; }
+    if (channel === "instagram" && contact && !/^[A-Za-z0-9_.]{1,30}$/.test(contact)) { message.textContent = "Username Instagram tidak valid."; return; }
+    const missing = [["package", form.elements.package.value, "paket"], ["buyer", buyer, "nama kamu"], ["contact", contact, CHANNEL_FIELD[channel].short], ["recipient", recipient, "penerima hadiah"], ["details", details, "detail pesanan"]].find(([, v]) => !v);
     if (missing) {
       form.elements[missing[0]].classList.add("invalid"); form.elements[missing[0]].focus();
       message.textContent = `Isi ${missing[2]} dulu ya.`; return;
@@ -143,7 +160,7 @@ if (form) {
     button.disabled = true;
     message.textContent = "Menyimpan pesanan…";
     let saved = null;
-    const order = { p_buyer: buyer, p_contact: contact, p_recipient: recipient, p_service: form.elements.service.value, p_details: details, p_promo: promo || null, p_package: form.elements.package.value, p_consent: true, p_addons: estimate(), p_needed_by: form.elements.needed.value || null, p_hp: form.elements.website.value, p_elapsed: openedAt ? Date.now() - openedAt : null };
+    const order = { p_buyer: buyer, p_contact: contact, p_recipient: recipient, p_service: form.elements.service.value, p_details: details, p_promo: promo || null, p_package: form.elements.package.value, p_consent: true, p_addons: estimate(), p_needed_by: form.elements.needed.value || null, p_hp: form.elements.website.value, p_elapsed: openedAt ? Date.now() - openedAt : null, p_channel: channel };
     try {
       const { supabase } = await slow(import("./supabase.js"), 10000);
       if (TURNSTILE_SITEKEY && widgetId !== null) {
@@ -167,6 +184,7 @@ if (form) {
       "Halo ZVX You Birthday, saya mau pesan.",
       "",
       ...(saved ? [`Nomor pesanan: ${saved.order_code}`] : []),
+      `Saluran: ${CHANNEL_NAME[channel]}${channel === "whatsapp" ? "" : " (@" + contact + ")"}`,
       `Nama pemesan: ${buyer}`,
       `Untuk: ${recipient}`,
       `Paket: ${form.elements.package.selectedOptions[0].text}`,

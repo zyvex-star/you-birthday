@@ -25,7 +25,8 @@
     <form class="panel" id="lookup-form" novalidate>
       <label class="field-label" for="order-id">Nomor pesanan</label>
       <input class="field-input upper" id="order-id" name="order" required minlength="8" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Contoh: ZVX-8F3A21C94B7D">
-      <label class="field"><span class="field-label">Nomor WhatsApp</span><input class="field-input" name="contact" type="tel" required maxlength="20" placeholder="08xxxxxxxxxx"></label>
+      <fieldset class="via-pick"><legend class="field-label">Kamu memesan lewat</legend><label class="via"><input type="radio" name="via" value="whatsapp" checked><img src="../assets/img/brand/whatsapp.svg" alt="" width="22" height="22"><span>WhatsApp</span></label><label class="via"><input type="radio" name="via" value="telegram"><img src="../assets/img/brand/telegram.svg" alt="" width="22" height="22"><span>Telegram</span></label><label class="via"><input type="radio" name="via" value="instagram"><img src="../assets/img/brand/instagram.svg" alt="" width="22" height="22"><span>Instagram</span></label></fieldset>
+      <label class="field"><span class="field-label" id="contact-label">Nomor WhatsApp</span><input class="field-input" name="contact" type="tel" required maxlength="33" placeholder="08xxxxxxxxxx" autocomplete="off"></label>
       <button class="button button-primary" type="submit">Cek pesanan <span aria-hidden="true">↗</span></button>
       <p class="form-message" id="lookup-message" aria-live="polite"></p>
     </form>

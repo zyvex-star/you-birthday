@@ -6,7 +6,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 const ORIGIN = "https://zyvex-star.github.io";
 const cors = { "Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
-const KEYS = ["p_buyer", "p_contact", "p_recipient", "p_service", "p_details", "p_promo", "p_package", "p_consent", "p_addons", "p_needed_by", "p_hp", "p_elapsed"];
+const KEYS = ["p_buyer", "p_contact", "p_recipient", "p_service", "p_details", "p_promo", "p_package", "p_consent", "p_addons", "p_needed_by", "p_hp", "p_elapsed", "p_channel"];
 
 // Kunci rahasia Supabase: nama lama, nama baru (JSON), atau secret buatan sendiri bernama SB_SECRET_KEY.
 function serviceKey(): string {

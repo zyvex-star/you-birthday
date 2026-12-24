@@ -170,6 +170,7 @@ function orderChips(r, art) {
     const open = ["pending", "confirmed", "in_progress"].includes(r.status);
     meta.append(el("span", { class: "chip" + (open && days <= 3 ? " urgent" : "") }, (open && days <= 3 ? (days < 0 ? "Lewat tenggat " : "Mendesak ") : "Butuh ") + new Date(r.needed_by + "T00:00").toLocaleDateString("id-ID", { day: "numeric", month: "short" })));
   }
+  if (r.contact_channel && r.contact_channel !== "whatsapp") meta.append(el("span", { class: "chip" }, (r.contact_channel === "telegram" ? "Telegram @" : "Instagram @") + r.customer_contact));
   if (r.payment_status === "proof_sent") meta.append(el("span", { class: "chip on" }, "Cek bukti bayar"));
   else if (r.payment_status === "paid") meta.append(el("span", { class: "chip" }, "Lunas"));
 }
@@ -215,7 +216,10 @@ async function viewOrders(host) {
     } });
     st.value = r.status;
     const digits = r.customer_contact.replace(/\D/g, "").replace(/^0/, "62");
-    const wa = digits.length >= 9 ? el("a", { class: "button button-outline btn-sm", href: `https://wa.me/${digits}`, target: "_blank", rel: "noopener noreferrer" }, "WhatsApp") : null;
+    const chan = r.contact_channel || "whatsapp";
+    const wa = chan === "telegram" ? el("a", { class: "button button-outline btn-sm", href: `https://t.me/${r.customer_contact}`, target: "_blank", rel: "noopener noreferrer" }, "Telegram")
+      : chan === "instagram" ? el("a", { class: "button button-outline btn-sm", href: `https://instagram.com/${r.customer_contact}`, target: "_blank", rel: "noopener noreferrer" }, "Instagram")
+      : digits.length >= 9 ? el("a", { class: "button button-outline btn-sm", href: `https://wa.me/${digits}`, target: "_blank", rel: "noopener noreferrer" }, "WhatsApp") : null;
     const toggle = el("button", { class: "button button-outline btn-sm", type: "button", "aria-expanded": "false", onclick: async () => {
       detail.hidden = !detail.hidden; toggle.setAttribute("aria-expanded", String(!detail.hidden));
       if (!detail.hidden && !detail.dataset.loaded) { detail.dataset.loaded = "1"; await fillDetail(detail, r, load); }
@@ -241,7 +245,7 @@ async function viewOrders(host) {
 
   q.addEventListener("input", draw); filter.addEventListener("change", draw); sortSel.addEventListener("change", draw);
   const csvBtn = el("button", { class: "button button-outline btn-sm", type: "button", onclick: () => {
-    const cols = ["order_code", "created_at", "customer_name", "customer_contact", "service_type", "package_name", "status", "total_amount", "promo_code", "order_notes"];
+    const cols = ["order_code", "created_at", "customer_name", "customer_contact", "contact_channel", "service_type", "package_name", "status", "total_amount", "promo_code", "order_notes"];
     // awalan ' supaya isian pelanggan tidak dijalankan sebagai rumus di Excel
     const cell = v => { let t = String(v ?? ""); if (/^\s*[=+\-@]|^[\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
     const url = URL.createObjectURL(new Blob(["\ufeff" + [cols.join(","), ...rows.map(r => cols.map(c => cell(r[c])).join(","))].join("\r\n")], { type: "text/csv" }));
@@ -313,8 +317,12 @@ async function fillDetail(host, r, reload) {
     let tpls = WA_DEFAULT;
     try { const t = JSON.parse(cfg.wa_templates || ""); if (Array.isArray(t) && t.length) tpls = t.filter(x => x && x.label && x.text).slice(0, 10); } catch {}
     const total = r.total_amount != null ? rupiah(r.total_amount) : r.estimate_amount != null ? rupiah(r.estimate_amount) + " (estimasi)" : "-";
-    waBox.replaceChildren(...tpls.map(t => el("a", { class: "button button-outline btn-sm", target: "_blank", rel: "noopener noreferrer",
-      href: `https://wa.me/${digits}?text=` + encodeURIComponent(String(t.text).replace(/\{nama\}/g, r.customer_name).replace(/\{kode\}/g, r.order_code).replace(/\{total\}/g, total)) }, t.label)));
+    const fill = t => String(t.text).replace(/\{nama\}/g, r.customer_name).replace(/\{kode\}/g, r.order_code).replace(/\{total\}/g, total);
+    const chan = r.contact_channel || "whatsapp";
+    if (chan === "whatsapp") waBox.replaceChildren(...tpls.map(t => el("a", { class: "button button-outline btn-sm", target: "_blank", rel: "noopener noreferrer", href: `https://wa.me/${digits}?text=` + encodeURIComponent(fill(t)) }, t.label)));
+    else waBox.replaceChildren(el("small", {}, "Pelanggan memesan lewat " + (chan === "telegram" ? "Telegram" : "Instagram") + ". Salin template lalu tempel di chat:"),
+      ...tpls.map(t => el("button", { class: "button button-outline btn-sm", type: "button", onclick: async e => { try { await navigator.clipboard.writeText(fill(t)); e.target.textContent = "Tersalin ✓"; } catch { e.target.textContent = "Gagal menyalin"; } } }, t.label)),
+      el("a", { class: "button button-outline btn-sm", target: "_blank", rel: "noopener noreferrer", href: chan === "telegram" ? `https://t.me/${r.customer_contact}` : `https://ig.me/m/${r.customer_contact}` }, chan === "telegram" ? "Buka Telegram ↗" : "Buka Instagram ↗"));
   });
   showPrice();
   host.replaceChildren(el("div", { class: "form-grid" },

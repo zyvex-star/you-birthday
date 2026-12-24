@@ -7,6 +7,14 @@ const rp = n => "Rp" + Number(n).toLocaleString("id-ID");
 const slow = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
 const add = (tag, text, cls) => { const n = document.createElement(tag); n.textContent = text; if (cls) n.className = cls; out.append(n); return n; };
 form.elements.order.value = location.hash.slice(1, 21);
+const VIA = { whatsapp: ["Nomor WhatsApp", "tel", "08xxxxxxxxxx"], telegram: ["Username Telegram", "text", "@usernamekamu"], instagram: ["Username Instagram", "text", "@usernamekamu"] };
+const applyVia = () => {
+  const [label, type, ph] = VIA[form.elements.via.value];
+  document.querySelector("#contact-label").textContent = label; form.elements.contact.type = type; form.elements.contact.placeholder = ph; form.elements.contact.value = "";
+};
+form.querySelectorAll("[name=via]").forEach(r => r.addEventListener("change", applyVia));
+let channelCfg = null;
+const loadCfg = () => channelCfg ||= slow(supabase.rpc("public_settings"), 8000).then(r => r.data || {}).catch(() => ({}));
 
 async function load() {
   out.hidden = true;
@@ -22,6 +30,17 @@ async function load() {
   if (data.addons?.length) add("p", "Tambahan: " + data.addons.map(a => ADDON[a] || a).join(", "));
   if (data.needed_by) add("p", "Dibutuhkan tanggal: " + new Date(data.needed_by + "T00:00").toLocaleDateString("id-ID", { dateStyle: "long" }));
   if (data.note) add("p", "Kabar dari admin: " + data.note);
+  {
+    const cfg = await loadCfg(), via = document.createElement("div"); via.className = "via-box"; out.append(via);
+    const put = (tag, text) => { const n = document.createElement(tag); n.textContent = text; via.append(n); return n; };
+    const btn = (c, href, label) => { const a = document.createElement("a"); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.className = "button button-outline btn-sm channel-link"; const i = document.createElement("img"); i.src = `../assets/img/brand/${c}.svg`; i.alt = ""; i.width = i.height = 20; a.append(i, label); via.append(a); };
+    put("strong", "Saluran: " + { whatsapp: "WhatsApp", telegram: "Telegram", instagram: "Instagram" }[data.channel]);
+    if (data.channel === "telegram") {
+      if (data.telegram_bound) put("p", "Status pesanan dikirim otomatis ke Telegram-mu.");
+      else if (cfg.telegram_bot) { put("p", "Telegram-mu belum tersambung. Tekan tombol, lalu tekan Start di bot supaya status dikirim otomatis."); btn("telegram", `https://t.me/${cfg.telegram_bot}?start=${encodeURIComponent(data.order_code)}`, "Sambungkan Telegram ↗"); }
+    } else if (data.channel === "instagram") { if (cfg.instagram_user) btn("instagram", `https://ig.me/m/${cfg.instagram_user}`, "Chat admin di Instagram ↗"); }
+    else if (cfg.whatsapp) btn("whatsapp", `https://wa.me/${cfg.whatsapp}?text=${encodeURIComponent("Halo, saya mau tanya pesanan " + data.order_code)}`, "Chat admin di WhatsApp ↗");
+  }
 
   if (data.status !== "cancelled") {
     const box = document.createElement("div"); box.className = "pay-box"; out.append(box);
